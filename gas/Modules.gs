@@ -393,7 +393,8 @@ function saveTask(payload) {
   if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
   if(!actor.IS_ADMIN&&String(departmentId)!==String(actor.DEPARTMENT_ID)) throw new Error('Tasks must stay within your own department.');
   var id=btosId_('TASK');
-  btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:btosText_(payload.deadline,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  var deadline=btosIsoDate_(payload.deadline,'task deadline',false);
+  btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:departmentId,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:deadline,CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
   return {success:true,taskId:id};
 }
@@ -501,7 +502,8 @@ function recordPayment(payload) {
     var total=Number(invoice.TOTAL_AMOUNT||0);
     if(paidBefore+amount>total+0.001) throw new Error('Payment exceeds the invoice’s remaining balance.');
     var id=btosId_('PAY');
-    btosAppend_('PAYMENTS',{PAYMENT_ID:id,INVOICE_ID:payload.invoiceId,AMOUNT:amount,PAYMENT_DATE:btosText_(payload.paymentDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),PAYMENT_METHOD:btosText_(payload.paymentMethod,50),REFERENCE:btosText_(payload.reference,150),STATUS:'RECORDED'});
+    var paymentDate=btosIsoDate_(payload.paymentDate||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),'payment date',true);
+    btosAppend_('PAYMENTS',{PAYMENT_ID:id,INVOICE_ID:payload.invoiceId,AMOUNT:amount,PAYMENT_DATE:paymentDate,PAYMENT_METHOD:btosText_(payload.paymentMethod,50),REFERENCE:btosText_(payload.reference,150),STATUS:'RECORDED'});
     var paid=paidBefore+amount;
     invoice.STATUS=paid>=total-0.001?'PAID':(paid>0?'PARTIAL':'UNPAID');
     btosUpdateRecord_('INVOICES','INVOICE_ID',payload.invoiceId,invoice);
@@ -514,7 +516,8 @@ function saveExpense(payload) {
   if(amount<=0) throw new Error('Expense amount must be greater than zero.');
   var category=btosText_(payload.category,100); if(!category) throw new Error('Expense category is required.');
   var id=btosId_('EXP');
-  btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:category,DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:btosText_(payload.expenseDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
+  var expenseDate=btosIsoDate_(payload.expenseDate||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),'expense date',true);
+  btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:category,DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:expenseDate,RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
   btosAudit_(actor.EMAIL,'CREATE','EXPENSES',id,'Expense recorded.');
   return {success:true,expenseId:id};
 }
