@@ -134,12 +134,21 @@ function btosUpdateRecord_(sheetName,idColumn,id,record) {
   if (offset<0) throw new Error('Record not found.');
   sheet.getRange(offset+2,1,1,headers.length).setValues([headers.map(function(h){return record[h]===undefined?'':record[h];})]);
 }
+function revokeBtosEmployeeDriveAccess_(email) {
+  var ids=[];
+  btosRows_('ROOM_MESSAGES').forEach(function(m){if(m.ATTACHMENT_ID)ids.push(String(m.ATTACHMENT_ID));});
+  btosRows_('RECORDINGS').forEach(function(r){if(r.DRIVE_FILE_ID)ids.push(String(r.DRIVE_FILE_ID));});
+  ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){try{DriveApp.getFileById(id).removeViewer(email);}catch(error){Logger.log('Drive viewer revocation skipped for '+id+': '+error.message);}});
+}
 function setEmployeeStatus(employeeId,status) {
   var actor=btosRequireAdmin_(),id=btosText_(employeeId,80);
   var next=btosEnum_(status,['ACTIVE','INACTIVE'],'employee status');
   if (!id || id==='ADMIN') throw new Error('Invalid employee identifier.');
+  var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',id);
+  if(!employee) throw new Error('Employee record not found.');
   btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
-  btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next);
+  if(next==='INACTIVE') revokeBtosEmployeeDriveAccess_(employee.EMAIL);
+  btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next+'; Drive file access was '+(next==='INACTIVE'?'revoked where directly shared':'not changed')+'.');
   return {success:true,status:next};
 }
 function saveDepartment(payload) {
@@ -202,7 +211,7 @@ function saveRoom(payload) {
 }
 function addRoomMember(roomId,employeeId) {
   var actor=btosRequireAdmin_(), room=btosFindById_('ROOMS','ROOM_ID',roomId), employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
-  if (!room || !employee || String(employee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room and employee are required.');
+  if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE' || !employee || String(employee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room and employee are required.');
   var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId);})[0];
   if (membership) { membership.STATUS='ACTIVE'; btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership); }
   else btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:roomId,EMPLOYEE_ID:employeeId,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});
@@ -317,8 +326,10 @@ function listProjects() {
 function saveProject(payload) {
   var actor=btosRequire_('PROJECTS','CREATE'), name=btosText_(payload.projectName,150), client=btosText_(payload.clientName,150);
   if(!name) throw new Error('Project name is required.');
+  var manager=actor.IS_ADMIN?btosText_(payload.projectManager,80):actor.EMPLOYEE_ID;
+  if(manager){var assignedManager=btosFindById_('EMPLOYEES','EMPLOYEE_ID',manager);if(!assignedManager||String(assignedManager.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Project manager must be active.');}
   var id=btosId_('PROJ');
-  btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:actor.IS_ADMIN?btosText_(payload.projectManager,80):actor.EMPLOYEE_ID,START_DATE:btosText_(payload.startDate,20),DEADLINE:btosText_(payload.deadline,20),STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
+  btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:manager,START_DATE:btosText_(payload.startDate,20),DEADLINE:btosText_(payload.deadline,20),STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
   btosAudit_(actor.EMAIL,'CREATE','PROJECTS',id,'Project created: '+name);
   return {success:true,projectId:id};
 }
@@ -332,7 +343,11 @@ function saveTask(payload) {
   if(!title) throw new Error('Task title is required.');
   var assignee=btosText_(payload.assignedTo,80);
   if (!actor.IS_ADMIN) assignee=actor.EMPLOYEE_ID;
-  if (assignee && !btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee)) throw new Error('Assigned employee not found.');
+  if (assignee) { var taskEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee); if(!taskEmployee||String(taskEmployee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Assigned employee must be active.'); }
+  var projectId=btosText_(payload.projectId,80);
+  if(projectId&&!btosFindById_('PROJECTS','PROJECT_ID',projectId)) throw new Error('Selected project does not exist.');
+  var departmentId=actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID;
+  if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
   var id=btosId_('TASK');
   btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:btosText_(payload.deadline,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
@@ -386,8 +401,9 @@ function submitDailyReport(payload) {
 }
 function requestLeave(payload) {
   var employee=btosCurrentEmployee_(); btosValidateDateRange_(payload.fromDate,payload.toDate);
+  var reason=btosText_(payload.reason,1500);if(!reason)throw new Error('Leave reason is required.');
   var id=btosId_('LEAVE');
-  btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:payload.fromDate,TO_DATE:payload.toDate,REASON:btosText_(payload.reason,1500),STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
+  btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:payload.fromDate,TO_DATE:payload.toDate,REASON:reason,STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'CREATE','LEAVE',id,'Leave request submitted.');
   return {success:true,requestId:id};
 }
