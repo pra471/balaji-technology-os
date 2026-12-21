@@ -496,3 +496,13 @@ test('employees can only attach tasks to projects they manage',()=>{
   assert.equal(f.context.updateTask({taskId:task.taskId,title:'Updated own task',projectId:ashaProject.projectId,status:'IN_PROGRESS',priority:'MEDIUM'}).success,true);
   assert.throws(()=>f.context.updateTask({taskId:task.taskId,title:'Cross-project update',projectId:balaProject.projectId,status:'IN_PROGRESS',priority:'MEDIUM'}),/only link tasks to your own projects/i);
 });
+
+
+test('accounts outstanding includes only the unpaid balance on partially paid invoices',()=>{
+  const f=buildFixture(); setup(f);
+  f.context.btosAppend_('INVOICES',{INVOICE_ID:'INV-1',CLIENT_NAME:'Client A',PROJECT_ID:'',AMOUNT:100,GST_AMOUNT:18,TOTAL_AMOUNT:118,ISSUE_DATE:'2026-12-01',DUE_DATE:'2026-12-31',STATUS:'PARTIAL'});
+  f.context.btosAppend_('INVOICES',{INVOICE_ID:'INV-2',CLIENT_NAME:'Client B',PROJECT_ID:'',AMOUNT:200,GST_AMOUNT:0,TOTAL_AMOUNT:200,ISSUE_DATE:'2026-12-01',DUE_DATE:'2026-12-31',STATUS:'UNPAID'});
+  f.context.btosAppend_('PAYMENTS',{PAYMENT_ID:'PAY-1',INVOICE_ID:'INV-1',AMOUNT:50,PAYMENT_DATE:'2026-12-10',PAYMENT_METHOD:'UPI'});
+  const result=f.context.getAccountsData();
+  assert.equal(result.outstanding,268);
+});
