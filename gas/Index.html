@@ -152,7 +152,7 @@ async function projectForm(record){
  openModal(record?'Edit project':'New project',fields,async data=>{if(record){data.projectId=record.PROJECT_ID;await load('updateProject',data);}else await load('saveProject',data);});
 }
 async function taskForm(record){
- const projects=can('PROJECTS','view')?await load('listProjects'):[],admin=state.bootstrap.user.isAdmin,people=admin?await load('listEmployeesForAssignment'):[];
+ const projects=can('PROJECTS','view')?await load('listProjects'):[],admin=state.bootstrap.user.isAdmin,canAssign=can('TASKS','assign'),people=admin?await load('listEmployeesForAssignment'):canAssign?await load('listDepartmentEmployeesForTaskAssignment'):[];
  const org=admin?await load('getEmployeeManagementData'):null;
  const fields=[
   {name:'title',label:'Task title',required:true,value:record&&record.TITLE},
@@ -161,10 +161,10 @@ async function taskForm(record){
   {name:'deadline',label:'Deadline',type:'date',value:record&&record.DEADLINE},
   {name:'description',label:'Description',type:'textarea',full:true,value:record&&record.DESCRIPTION}
  ];
- if(admin){
+ if(admin||canAssign){
   fields.splice(3,0,{name:'assignedTo',label:'Assign to employee',type:'select',options:people.map(p=>({value:p.EMPLOYEE_ID,label:p.FULL_NAME+' · '+p.EMAIL})),value:record&&record.ASSIGNED_TO});
-  fields.splice(4,0,{name:'departmentId',label:'Department',type:'select',options:selectOptions(org.departments,'DEPARTMENT_ID','DEPARTMENT_NAME'),value:record&&record.DEPARTMENT_ID});
  }
+ if(admin)fields.splice(4,0,{name:'departmentId',label:'Department',type:'select',options:selectOptions(org.departments,'DEPARTMENT_ID','DEPARTMENT_NAME'),value:record&&record.DEPARTMENT_ID});
  if(can('PROJECTS','view'))fields.splice(fields.length-1,0,{name:'projectId',label:'Project',type:'select',options:projects.map(p=>({value:p.PROJECT_ID,label:p.PROJECT_NAME})),value:record&&record.PROJECT_ID});
  openModal(record?'Edit task':'Create task',fields,async data=>{if(!can('PROJECTS','view')||(record&&record.PROJECT_ID&&!projects.some(p=>String(p.PROJECT_ID)===String(record.PROJECT_ID))))data.projectId=record?record.PROJECT_ID:'';if(record){data.taskId=record.TASK_ID;await load('updateTask',data);}else await load('saveTask',data);});
 }
