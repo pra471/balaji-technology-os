@@ -526,8 +526,9 @@ test('Department Managers can assign and update tasks within their own departmen
 
 test('regular employees cannot use department task assignment roster or assign another user',()=>{
   const f=buildFixture(); const ids=setup(f);
-  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
-  const colleague=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
+  const developerRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Software Developer').ROLE_ID;
+  const employee=addEmployee(f,{...ids,employeeRole:developerRole},'Asha Rao','asha@example.com',ids.development,developerRole);
+  const colleague=addEmployee(f,{...ids,employeeRole:developerRole},'Dev One','dev.one@example.com',ids.development,developerRole);
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.listDepartmentEmployeesForTaskAssignment(),/do not have permission/i);
   const task=f.context.saveTask({title:'My task',assignedTo:colleague.employeeId});
