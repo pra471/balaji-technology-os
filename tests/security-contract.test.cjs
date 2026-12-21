@@ -80,3 +80,20 @@ test('administrator-only modules are hard-denied by role permission evaluation',
   assert.match(source,/var adminOnly = \['EMPLOYEES','ANALYTICS','SETTINGS'\]/);
   assert.match(source,/adminOnly\.indexOf\(String\(moduleName \|\| ''\)\.toUpperCase\(\)\) >= 0\) return false/);
 });
+
+
+test('all frontend RPC calls are present in the authenticated server allowlist',()=>{
+  const html=read('Index.html');
+  const auth=read('Auth.gs');
+  const uiCalls=Array.from(html.matchAll(/\\bload\\(\\s*['"]([A-Za-z_$][\\w$]*)['"]/g),match=>match[1]);
+  const allowlist=auth.match(/var methods = \\{([\\s\\S]*?)\\n  \\};/);
+  assert.ok(allowlist,'Authenticated RPC allowlist must exist.');
+  const allowed=new Set(Array.from(allowlist[1].matchAll(/^\\s*([A-Za-z_$][\\w$]*)\\s*:/gm),match=>match[1]));
+  const missing=[...new Set(uiCalls)].filter(name=>!allowed.has(name));
+  assert.deepEqual(missing,[]);
+});
+test('browser only invokes business methods through btosApi',()=>{
+  const html=read('Index.html');
+  assert.match(html,/\\.btosApi\\(state\\.sessionToken,name,args\\)/);
+  assert.doesNotMatch(html,/google\\.script\\.run[^;]{0,160}\\[[a-zA-Z_$][\\w$]*\\]\\(/);
+});
