@@ -32,6 +32,10 @@ function btosCurrentEmployee_() {
 }
 function btosHasPermission_(employee, moduleName, action) {
   if (employee.IS_ADMIN) return true;
+  // These areas expose company-wide employee, administration or analytics data.
+  // They remain administrator-only even if a role-permission row is edited manually.
+  var adminOnly = ['EMPLOYEES','ANALYTICS','SETTINGS'];
+  if (adminOnly.indexOf(String(moduleName || '').toUpperCase()) >= 0) return false;
   var roles = btosRows_('ROLES');
   var role = roles.filter(function(row) { return String(row.ROLE_ID) === String(employee.ROLE_ID) && String(row.STATUS).toUpperCase() === 'ACTIVE'; })[0];
   if (!role) return false;
