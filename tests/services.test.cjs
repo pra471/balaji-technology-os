@@ -73,7 +73,8 @@ function buildFixture() {
   const addedDriveShares=[];
   context.DriveApp={getFileById:id=>({
     addViewer:email=>addedDriveShares.push({id,email}),
-    removeViewer:email=>removedDriveShares.push({id,email})
+    removeViewer:email=>removedDriveShares.push({id,email}),
+    getUrl:()=> 'https://drive.google.com/file/d/'+id
   })};
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
@@ -431,4 +432,24 @@ test('database validation catches missing required headers without rewriting the
   assert.throws(()=>f.context.btosValidateDatabase_(),/EMPLOYEES: EMAIL/i);
   assert.equal(employees.rows[0].includes('EMAIL'),false);
   assert.equal(original.includes('EMAIL'),true);
+});
+
+
+test('revoking Calls view removes recording Drive shares and restoring it reauthorizes the uploader',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales,
+    f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Sales Executive').ROLE_ID);
+  f.context.btosAppend_('RECORDINGS',{RECORDING_ID:'REC-1',CALL_ID:'CALL-1',LEAD_ID:'LEAD-1',EMPLOYEE_ID:employee.employeeId,DRIVE_FILE_ID:'DRIVE-REC-1',FILE_NAME:'call.mp3',UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+  const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='CALLS'&&p.ACTION==='VIEW');
+  f.context.setRolePermission(f.context.btosRows_('EMPLOYEES')[0].ROLE_ID,permission.PERMISSION_ID,false);
+  assert.ok(f.removedDriveShares.some(x=>x.id==='DRIVE-REC-1'&&x.email==='asha@example.com'));
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.listRecordings(),/do not have permission/i);
+  f.setActiveEmail('admin@balajitechnologies.in');
+  f.context.setRolePermission(f.context.btosRows_('EMPLOYEES')[0].ROLE_ID,permission.PERMISSION_ID,true);
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.listRecordings();
+  assert.equal(rows.length,1);
+  assert.ok(rows[0].FILE_URL.includes('DRIVE-REC-1'));
+  assert.ok(f.addedDriveShares.some(x=>x.id==='DRIVE-REC-1'&&x.email==='asha@example.com'));
 });
