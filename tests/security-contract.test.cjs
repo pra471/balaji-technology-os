@@ -23,10 +23,28 @@ test('private rooms check membership before message reads and writes', () => {
   assert.match(source,/function getRoomMessages\(roomId\)[\s\S]*?btosCanAccessRoom_\(employee,roomId\)/);
   assert.match(source,/function postRoomMessage\(roomId,message\)[\s\S]*?btosCanAccessRoom_\(employee,roomId\)/);
 });
-test('initial manifest remains owner-only', () => {
+test('employee web app runs as owner but accepts Google-account visitors behind app authentication', () => {
   const manifest=JSON.parse(read('appsscript.json'));
   assert.equal(manifest.webapp.executeAs,'USER_DEPLOYING');
-  assert.equal(manifest.webapp.access,'MYSELF');
+  assert.equal(manifest.webapp.access,'ANYONE');
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request'));
+});
+test('authenticated RPC gateway validates sessions and uses a method allowlist', () => {
+  const auth=read('Auth.gs');
+  assert.match(auth,/function btosApi\(sessionToken, methodName, args\)/);
+  assert.match(auth,/btosReadAuthSession_\(sessionToken\)/);
+  assert.match(auth,/if \(typeof method !== 'function'\) throw new Error/);
+  assert.match(auth,/BTOS_REQUEST_ACTOR_EMAIL_ = session.email/);
+  assert.match(auth,/finally \{ BTOS_REQUEST_ACTOR_EMAIL_ = previousActor; \}/);
+});
+test('Google credentials are exchanged through Firebase; tokeninfo is not used for production authentication', () => {
+  const auth=read('Auth.gs');
+  assert.match(auth,/accounts:signInWithIdp/);
+  assert.match(auth,/providerId=google\.com/);
+  assert.doesNotMatch(auth,/tokeninfo/);
+  assert.match(auth,/BTOS_LOGIN_NONCE_/);
+  assert.match(auth,/BTOS_GOOGLE_CLIENT_ID/);
+  assert.match(auth,/BTOS_FIREBASE_API_KEY/);
 });
 test('Apps Script connection file is excluded from source control', () => {
   const ignore=fs.readFileSync(path.join(gas,'../.gitignore'),'utf8');
