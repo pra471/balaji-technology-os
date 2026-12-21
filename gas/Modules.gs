@@ -377,7 +377,11 @@ function saveTask(payload) {
   if (!actor.IS_ADMIN) assignee=actor.EMPLOYEE_ID;
   if (assignee) { var taskEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee); if(!taskEmployee||String(taskEmployee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Assigned employee must be active.'); }
   var projectId=btosText_(payload.projectId,80);
-  if(projectId&&!btosFindById_('PROJECTS','PROJECT_ID',projectId)) throw new Error('Selected project does not exist.');
+  if(projectId) {
+    var selectedProject=btosFindById_('PROJECTS','PROJECT_ID',projectId);
+    if(!selectedProject) throw new Error('Selected project does not exist.');
+    if(!actor.IS_ADMIN&&String(selectedProject.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You can only link tasks to your own projects.');
+  }
   var departmentId=actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID;
   if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
   var id=btosId_('TASK');
