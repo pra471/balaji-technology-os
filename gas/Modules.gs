@@ -79,8 +79,9 @@ function getBtosBootstrap() {
   var db = btosValidateDatabase_();
   var user = {email:employee.EMAIL || employee.EMAIL, name:employee.FULL_NAME || 'Administrator', employeeId:employee.EMPLOYEE_ID, isAdmin:!!employee.IS_ADMIN, departmentId:employee.DEPARTMENT_ID || ''};
   var modules = BTOS.MODULES.map(function(name) {
-    var canView = employee.IS_ADMIN || btosHasPermission_(employee,name,'VIEW') || (name === 'DASHBOARD');
-    return {id:name.toLowerCase(),name:name,canView:canView,canCreate:employee.IS_ADMIN||btosHasPermission_(employee,name,'CREATE'),canEdit:employee.IS_ADMIN||btosHasPermission_(employee,name,'EDIT'),canManage:employee.IS_ADMIN||btosHasPermission_(employee,name,'MANAGE')};
+    var adminOnly = ['EMPLOYEES','ANALYTICS','SETTINGS'].indexOf(name) >= 0;
+    var canView = employee.IS_ADMIN || (!adminOnly && btosHasPermission_(employee,name,'VIEW')) || (name === 'DASHBOARD');
+    return {id:name.toLowerCase(),name:name,canView:canView,canCreate:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'CREATE')),canEdit:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'EDIT')),canManage:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'MANAGE'))};
   });
   return {success:true,app:BTOS.APP_NAME,version:BTOS.VERSION,user:user,database:db.name,modules:modules,theme:'dark'};
 }
@@ -506,7 +507,7 @@ function getDashboardData() {
   var invoices=isAdmin?btosRows_('INVOICES'):[];
   var expenses=isAdmin?btosRows_('EXPENSES'):[];
   var now=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
-  var attendance=btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;});
+  var attendance=(isAdmin||btosHasPermission_(employee,'ATTENDANCE','VIEW'))?btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;}):[];
   var calls=canCalls?visible('CALL_LOGS','EMPLOYEE_ID'):[];
   var callsToday=calls.filter(function(r){return String(r.CALL_DATE).slice(0,10)===now;}).length;
   return {
