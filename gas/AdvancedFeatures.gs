@@ -114,6 +114,8 @@ function getRoomMessagesDetailed(roomId) {
   if(!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
   return btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).slice(-100).map(function(m){
     var row=btosSafeRecord_(m);
+    var sender=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);
+    row.SENDER_NAME=sender?sender.FULL_NAME:(String(m.EMPLOYEE_ID)==='ADMIN'?'Administrator':String(m.EMPLOYEE_ID||'Employee'));
     if(m.ATTACHMENT_ID) {
       try {
         var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));
@@ -218,4 +220,29 @@ function getBtosDriveFolderStatus() {
     result[item[0]]={label:item[1],configured:exists,name:name};
   });
   return result;
+}
+
+function getRoomMembers(roomId) {
+  btosRequireAdmin_();
+  var room=btosFindById_('ROOMS','ROOM_ID',roomId);
+  if(!room) throw new Error('Room not found.');
+  return btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.STATUS).toUpperCase()==='ACTIVE';}).map(function(m){
+    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);
+    return {MEMBERSHIP_ID:m.MEMBERSHIP_ID,EMPLOYEE_ID:m.EMPLOYEE_ID,FULL_NAME:employee?employee.FULL_NAME:'Unknown employee',EMAIL:employee?employee.EMAIL:'',DEPARTMENT_ID:employee?employee.DEPARTMENT_ID:'',MEMBER_ROLE:m.MEMBER_ROLE};
+  });
+}
+function removeRoomMember(roomId,employeeId) {
+  var actor=btosRequireAdmin_(),room=btosFindById_('ROOMS','ROOM_ID',roomId);
+  if(!room||String(room.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room not found.');
+  if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Company and department room access is determined by scope, not individual membership removal.');
+  var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId)&&String(m.STATUS).toUpperCase()==='ACTIVE';})[0];
+  if(!membership) throw new Error('Active room membership not found.');
+  membership.STATUS='INACTIVE';
+  btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership);
+  btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){
+    try { var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);if(employee)file.removeViewer(employee.EMAIL); }
+    catch(error){Logger.log('Private room file access revocation skipped: '+error.message);}
+  });
+  btosAudit_(actor,'REMOVE_MEMBER','ROOMS',roomId,'Member removed from private room: '+employeeId);
+  return {success:true};
 }
