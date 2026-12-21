@@ -253,6 +253,7 @@ function getRoomMessages(roomId) {
 }
 function postRoomMessage(roomId,message) {
   var employee=btosRequire_('ROOMS','CREATE');
+  if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission is required to post messages.');
   if (!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
   var text=btosText_(message,4000); if (!text) throw new Error('Message cannot be empty.');
   var id=btosId_('MSG');
@@ -261,7 +262,7 @@ function postRoomMessage(roomId,message) {
 }
 function createRoomMeeting(payload) {
   var actor=btosCurrentEmployee_(), roomId=btosText_(payload && payload.roomId,80);
-  if (!btosCanAccessRoom_(actor,roomId) || !btosHasPermission_(actor,'ROOMS','CREATE')) throw new Error('Room access required.');
+  if (!btosHasPermission_(actor,'ROOMS','VIEW') || !btosCanAccessRoom_(actor,roomId) || !btosHasPermission_(actor,'ROOMS','CREATE')) throw new Error('Room access required.');
   var title=btosText_(payload.title,150), link=btosText_(payload.meetLink,500);
   if (!title || !/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(?:[?#].*)?$/i.test(link)) throw new Error('Provide a valid Google Meet link in the form meet.google.com/xxx-xxxx-xxx.');
   var startText=btosText_(payload.startTime,40), endText=btosText_(payload.endTime,40);
