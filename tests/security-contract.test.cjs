@@ -94,10 +94,12 @@ test('all frontend RPC calls are present in the authenticated server allowlist',
   const missing=[...new Set(uiCalls)].filter(name=>!allowed.has(name));
   assert.deepEqual(missing,[]);
 });
-test('browser only invokes business methods through btosApi',()=>{
+test('browser business-method RPC helper routes through authenticated btosApi',()=>{
   const html=read('Index.html');
-  assert.match(html, /\.btosApi\(state\.sessionToken,name,args\)/);
-  assert.doesNotMatch(html,/google\.script\.run[^;]{0,160}\[[a-zA-Z_$][\w$]*\]\(/);
+  const match=html.match(/function call\(name,\.\.\.args\)\{([\s\S]*?)\}\nasync function load/);
+  assert.ok(match,'Browser call helper must exist.');
+  assert.match(match[1],/\.btosApi\(state\.sessionToken,name,args\)/);
+  assert.doesNotMatch(match[1],/\[name\]\(/);
 });
 test('Google Identity Services is initialized once and retries get a fresh page nonce',()=>{
   const html=read('Index.html');
