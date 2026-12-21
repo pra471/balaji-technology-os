@@ -175,7 +175,11 @@ function getRooms() {
   if (employee.IS_ADMIN) return all.map(btosSafeRecord_);
   var memberships=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
   var ids=memberships.map(function(m){return String(m.ROOM_ID);});
-  return all.filter(function(room){return ids.indexOf(String(room.ROOM_ID))>=0 && String(room.STATUS).toUpperCase()==='ACTIVE';}).map(btosSafeRecord_);
+  return all.filter(function(room){
+    if(String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
+    var type=String(room.ACCESS_TYPE).toUpperCase();
+    return type==='COMPANY' || (type==='DEPARTMENT' && String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID)) || ids.indexOf(String(room.ROOM_ID))>=0;
+  }).map(btosSafeRecord_);
 }
 function saveRoom(payload) {
   var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,1000);
@@ -183,8 +187,9 @@ function saveRoom(payload) {
   var departmentId=btosText_(payload && payload.departmentId,80);
   if (!name) throw new Error('Room name is required.');
   if (access==='DEPARTMENT' && !departmentId) throw new Error('Department is required for a department room.');
+  btosEnsureRoomDepartmentColumn_();
   var id=btosId_('ROOM');
-  btosAppend_('ROOMS',{ROOM_ID:id,ROOM_NAME:name,DESCRIPTION:description,ACCESS_TYPE:access,STATUS:'ACTIVE',CREATED_AT:new Date(),CREATED_BY:actor});
+  btosAppend_('ROOMS',{ROOM_ID:id,ROOM_NAME:name,DESCRIPTION:description,ACCESS_TYPE:access,STATUS:'ACTIVE',CREATED_AT:new Date(),CREATED_BY:actor,DEPARTMENT_ID:access==='DEPARTMENT'?departmentId:''});
   if (access==='DEPARTMENT') {
     btosRows_('EMPLOYEES').filter(function(e){return String(e.DEPARTMENT_ID)===departmentId&&String(e.STATUS).toUpperCase()==='ACTIVE';}).forEach(function(e){btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:id,EMPLOYEE_ID:e.EMPLOYEE_ID,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});});
   }
@@ -198,6 +203,7 @@ function addRoomMember(roomId,employeeId) {
   if (membership) { membership.STATUS='ACTIVE'; btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership); }
   else btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:roomId,EMPLOYEE_ID:employeeId,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});
   btosAudit_(actor,'ADD_MEMBER','ROOMS',roomId,'Room member added: '+employee.EMAIL);
+  btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){try{DriveApp.getFileById(String(m.ATTACHMENT_ID)).addViewer(employee.EMAIL);}catch(error){Logger.log('Room file share failed: '+error.message);}});
   return {success:true};
 }
 function btosCanAccessRoom_(employee,roomId) {
@@ -205,10 +211,8 @@ function btosCanAccessRoom_(employee,roomId) {
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
   if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
-  if (String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT' && employee.DEPARTMENT_ID) {
-    var memberships=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
-    if (memberships.length) return true;
-  }
+  if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
+  if (String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT' && employee.DEPARTMENT_ID && String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID)) return true;
   return btosRows_('ROOM_MEMBERS').some(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
 }
 function getRoomMessages(roomId) {
