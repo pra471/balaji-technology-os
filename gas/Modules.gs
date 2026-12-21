@@ -358,7 +358,7 @@ function saveTask(payload) {
 function updateTaskStatus(taskId,status) {
   var actor=btosRequire_('TASKS','EDIT'), task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
-  if(!actor.IS_ADMIN && String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You can only update your own assigned tasks.');
+  if(!actor.IS_ADMIN && String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID) && String(task.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID)) throw new Error('Task access denied.');
   task.STATUS=btosEnum_(status,['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status');
   btosUpdateRecord_('TASKS','TASK_ID',taskId,task);
   btosAudit_(actor.EMAIL,'STATUS_CHANGE','TASKS',taskId,'Task status changed to '+task.STATUS);
@@ -512,7 +512,7 @@ function getDashboardData() {
   var callsToday=calls.filter(function(r){return String(r.CALL_DATE).slice(0,10)===now;}).length;
   return {
     employee:employee.FULL_NAME || 'Administrator',
-    counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:leads.length,projects:projects.length,tasks:tasks.length,tasksOpen:tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length,callsToday:callsToday,rooms:isAdmin?btosRows_('ROOMS').length:null},
+    counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:canLeads?leads.length:null,projects:canProjects?projects.length:null,tasks:canTasks?tasks.length:null,tasksOpen:canTasks?tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length:null,callsToday:canCalls?callsToday:null,rooms:isAdmin?btosRows_('ROOMS').length:null},
     tasks:tasks.slice(-8).reverse().map(btosSafeRecord_),
     announcements:(isAdmin||btosHasPermission_(employee,'ANNOUNCEMENTS','VIEW'))?btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_):[],
     attendance:attendance.length?btosSafeRecord_(attendance[attendance.length-1]):null,
