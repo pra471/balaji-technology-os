@@ -494,7 +494,16 @@ function saveExpense(payload) {
 }
 function getAccountsData() {
   btosRequire_('ACCOUNTS','VIEW');
-  return {invoices:btosRows_('INVOICES').map(btosSafeRecord_),payments:btosRows_('PAYMENTS').map(btosSafeRecord_),expenses:btosRows_('EXPENSES').map(btosSafeRecord_)};
+  var invoices=btosRows_('INVOICES'),payments=btosRows_('PAYMENTS'),expenses=btosRows_('EXPENSES'),paidByInvoice={};
+  payments.forEach(function(payment){
+    var id=String(payment.INVOICE_ID||'');
+    paidByInvoice[id]=(paidByInvoice[id]||0)+Number(payment.AMOUNT||0);
+  });
+  var outstanding=invoices.reduce(function(total,invoice){
+    var remaining=Math.max(0,Number(invoice.TOTAL_AMOUNT||0)-(paidByInvoice[String(invoice.INVOICE_ID)]||0));
+    return total+Math.round(remaining*100)/100;
+  },0);
+  return {invoices:invoices.map(btosSafeRecord_),payments:payments.map(btosSafeRecord_),expenses:expenses.map(btosSafeRecord_),outstanding:Math.round(outstanding*100)/100};
 }
 
 /* ANNOUNCEMENTS AND NOTIFICATIONS */
