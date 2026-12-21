@@ -495,10 +495,36 @@ function getDashboardData() {
 function getAnalyticsData() {
   var actor=btosRequire_('ANALYTICS','VIEW');
   if(!actor.IS_ADMIN) throw new Error('Company-wide analytics is restricted to administrators.');
-  var tasks=btosRows_('TASKS'), leads=btosRows_('LEADS'), attendance=btosRows_('ATTENDANCE'), invoices=btosRows_('INVOICES'), expenses=btosRows_('EXPENSES');
-  var byStatus={}; tasks.forEach(function(t){var key=String(t.STATUS||'UNKNOWN');byStatus[key]=(byStatus[key]||0)+1;});
-  var byLeadStatus={}; leads.forEach(function(l){var key=String(l.STATUS||'UNKNOWN');byLeadStatus[key]=(byLeadStatus[key]||0)+1;});
-  return {employees:btosRows_('EMPLOYEES').length,taskCount:tasks.length,taskStatus:byStatus,leadStatus:byLeadStatus,attendanceRows:attendance.length,invoiced:invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0),paid:btosRows_('PAYMENTS').reduce(function(s,r){return s+Number(r.AMOUNT||0);},0),expenses:expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0)};
+  var employees=btosRows_('EMPLOYEES'),active=employees.filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';});
+  var tasks=btosRows_('TASKS'), leads=btosRows_('LEADS'), attendance=btosRows_('ATTENDANCE'), invoices=btosRows_('INVOICES'), expenses=btosRows_('EXPENSES'), calls=btosRows_('CALL_LOGS'), projects=btosRows_('PROJECTS'), payments=btosRows_('PAYMENTS');
+  var byStatus={},byLeadStatus={},byProjectStatus={};
+  tasks.forEach(function(t){var key=String(t.STATUS||'UNKNOWN');byStatus[key]=(byStatus[key]||0)+1;});
+  leads.forEach(function(l){var key=String(l.STATUS||'UNKNOWN');byLeadStatus[key]=(byLeadStatus[key]||0)+1;});
+  projects.forEach(function(p){var key=String(p.STATUS||'UNKNOWN');byProjectStatus[key]=(byProjectStatus[key]||0)+1;});
+  var today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var attendanceToday=attendance.filter(function(r){return String(r.DATE)===today;});
+  var todayEmployees={};attendanceToday.forEach(function(r){todayEmployees[String(r.EMPLOYEE_ID)]=true;});
+  var deptStats=btosRows_('DEPARTMENTS').filter(function(d){return String(d.STATUS).toUpperCase()==='ACTIVE';}).map(function(d){
+    var members=active.filter(function(e){return String(e.DEPARTMENT_ID)===String(d.DEPARTMENT_ID);});
+    var memberIds=members.map(function(e){return String(e.EMPLOYEE_ID);});
+    var deptTasks=tasks.filter(function(t){return String(t.DEPARTMENT_ID)===String(d.DEPARTMENT_ID)||memberIds.indexOf(String(t.ASSIGNED_TO))>=0;});
+    var done=deptTasks.filter(function(t){return String(t.STATUS).toUpperCase()==='DONE';}).length;
+    var deptLeads=leads.filter(function(l){return memberIds.indexOf(String(l.ASSIGNED_TO))>=0;});
+    var deptCalls=calls.filter(function(c){return memberIds.indexOf(String(c.EMPLOYEE_ID))>=0;});
+    return {department:d.DEPARTMENT_NAME,employees:members.length,tasks:deptTasks.length,tasksDone:done,completionRate:deptTasks.length?Math.round(done/deptTasks.length*100):0,leads:deptLeads.length,calls:deptCalls.length,checkedIn:members.filter(function(e){return !!todayEmployees[String(e.EMPLOYEE_ID)];}).length};
+  });
+  var invoiced=invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0);
+  var paid=payments.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0);
+  var expenseTotal=expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0);
+  return {
+    employees:employees.length,activeEmployees:active.length,taskCount:tasks.length,taskStatus:byStatus,leadStatus:byLeadStatus,projectStatus:byProjectStatus,
+    attendanceRows:attendance.length,attendanceToday:attendanceToday.length,calls:calls.length,callsToday:calls.filter(function(c){return String(c.CALL_DATE).slice(0,10)===today;}).length,
+    tasksDone:byStatus.DONE||0,taskCompletionRate:tasks.length?Math.round((byStatus.DONE||0)/tasks.length*100):0,
+    projectsActive:projects.filter(function(p){return String(p.STATUS).toUpperCase()==='ACTIVE';}).length,
+    leadsWon:leads.filter(function(l){return String(l.STATUS).toUpperCase()==='WON';}).length,
+    invoiced:invoiced,paid:paid,outstanding:Math.max(0,Math.round((invoiced-paid)*100)/100),expenses:expenseTotal,netAfterExpenses:paid-expenseTotal,
+    departments:deptStats
+  };
 }
 
 /* Generic read API for modules with defined access policy. */
