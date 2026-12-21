@@ -31,9 +31,9 @@ clasp push --dry-run
 Review the file list carefully before a real push. Do not deploy automatically from CI. The production deployment remains owner-only until authentication has been explicitly validated.
 
 ## Initialization
-For an existing database, run `initializeBtosSystem()` once as the configured company administrator. This validates required sheets, ensures the optional employee photo column and seeds missing departments, roles and permission catalogue rows. It must not delete existing rows.
+For an existing database, run `initializeBtosSystem_()` once from the Apps Script editor while signed into the intended company administrator account. When `BTOS_ADMIN_EMAIL` is not yet set, this one-time editor-only bootstrap binds the active account as administrator. If the property is already set, it is preserved and only that administrator may re-run initialization. The bootstrap validates required sheets, ensures optional columns and seeds missing departments, roles and permission catalogue rows. It does not delete existing rows.
 
-If this is a brand-new project, run `setupDatabase()` once, then `initializeBtosSystem()`.
+If this is a brand-new project, run `setupDatabase_()` once from the Apps Script editor, then run `initializeBtosSystem_()`. The underscore suffix is intentional: setup and first-admin bootstrap functions are not exposed through the web-app client bridge.
 
 ## Release gate
 A release may be considered for Apps Script only when:
