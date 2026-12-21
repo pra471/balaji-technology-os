@@ -7,7 +7,7 @@
 - Google Meet is used through Meet URLs associated with room meetings; BTOS does not implement video transport.
 
 ## Source layout
-- `gas/Code.gs`: web entry point, database creation and diagnostics.
+- `gas/Code.js`: web entry point, database creation and diagnostics.
 - `gas/Config.gs`: canonical schema, constants and module catalogue.
 - `gas/Domain.gs`: pure validation and calculation helpers.
 - `gas/Database.gs`: spreadsheet repository and lock helpers.
