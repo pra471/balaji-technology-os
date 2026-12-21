@@ -480,3 +480,19 @@ test('room meetings validate a Google Meet code and ordered start/end times',()=
   assert.equal(stored.START_TIME,valid.startTime);
   assert.equal(stored.END_TIME,valid.endTime);
 });
+
+
+test('employees can only attach tasks to projects they manage',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const developerRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Software Developer').ROLE_ID;
+  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development,developerRole);
+  const b=addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.development,developerRole);
+  f.setActiveEmail('bala@example.com');
+  const balaProject=f.context.saveProject({projectName:'Bala Project',clientName:'Client'});
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.saveTask({title:'Cross-project task',projectId:balaProject.projectId}),/only link tasks to your own projects/i);
+  const ashaProject=f.context.saveProject({projectName:'Asha Project',clientName:'Client'});
+  const task=f.context.saveTask({title:'Own task',projectId:ashaProject.projectId});
+  assert.equal(f.context.updateTask({taskId:task.taskId,title:'Updated own task',projectId:ashaProject.projectId,status:'IN_PROGRESS',priority:'MEDIUM'}).success,true);
+  assert.throws(()=>f.context.updateTask({taskId:task.taskId,title:'Cross-project update',projectId:balaProject.projectId,status:'IN_PROGRESS',priority:'MEDIUM'}),/only link tasks to your own projects/i);
+});
