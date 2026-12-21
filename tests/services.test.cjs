@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 const gas = path.join(__dirname, '..', 'gas');
 
@@ -11,7 +12,9 @@ function buildFixture() {
   let uid = 0;
   const properties = new Map([
     ['BTOS_DATABASE_ID', 'mock-database'],
-    ['BTOS_ADMIN_EMAIL', 'admin@balajitechnologies.in']
+    ['BTOS_ADMIN_EMAIL', 'admin@balajitechnologies.in'],
+    ['BTOS_GOOGLE_CLIENT_ID', 'btos-test-client.apps.googleusercontent.com'],
+    ['BTOS_FIREBASE_API_KEY', 'btos-test-firebase-api-key']
   ]);
 
   class MockRange {
@@ -66,8 +69,19 @@ function buildFixture() {
   context.LockService={getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})};
   context.Utilities={
     getUuid:()=> String(++uid).padStart(8,'0')+'-0000-4000-8000-'+String(uid).padStart(12,'0'),
-    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
+    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10),
+    DigestAlgorithm:{SHA_256:'SHA-256'},
+    Charset:{UTF_8:'utf8'},
+    computeDigest:(algorithm,value)=>Array.from(crypto.createHash('sha256').update(String(value)).digest()).map(b=>b>127?b-256:b),
+    base64EncodeWebSafe:bytes=>Buffer.from(bytes.map(b=>b<0?b+256:b)).toString('base64url')
   };
+  const authCache=new Map();
+  context.CacheService={getScriptCache:()=>({
+    put:(key,value,ttl)=>{authCache.set(key,String(value));},
+    get:key=>authCache.has(key)?authCache.get(key):null,
+    remove:key=>authCache.delete(key)
+  })};
+  context.UrlFetchApp={fetch:()=>{throw new Error('Unexpected external fetch in unit test.');}};
   context.Logger={log:()=>{}};
   const removedDriveShares=[];
   const addedDriveShares=[];
@@ -76,7 +90,7 @@ function buildFixture() {
     removeViewer:email=>removedDriveShares.push({id,email}),
     getUrl:()=> 'https://drive.google.com/file/d/'+id
   })};
-  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
+  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js','Auth.gs']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
   return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
@@ -615,4 +629,34 @@ test('call recording upload requires both call create and view permissions',()=>
   f.context.setRolePermission(role.roleId,createPermission.PERMISSION_ID,true);
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.uploadCallRecording({callId:'CALL-1',base64:'aGVsbG8=',mimeType:'audio/mpeg',fileName:'call.mp3'}),/Calls view permission/i);
+});
+
+
+test('authenticated API gateway resolves the employee from a server-issued session',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const session=f.context.btosIssueAuthSession_('asha@example.com','firebase-uid-asha',1800);
+  f.setActiveEmail('');
+  const bootstrap=f.context.btosApi(session,'getBtosBootstrap',[]);
+  assert.equal(bootstrap.user.email,'asha@example.com');
+  assert.equal(bootstrap.user.isAdmin,false);
+  assert.throws(()=>f.context.getBtosBootstrap(),/Google identity could not be verified/i);
+  assert.throws(()=>f.context.btosApi(session,'getEmployeeManagementData',[]),/administrator permission required/i);
+  assert.ok(employee.employeeId);
+});
+
+test('authenticated API gateway rejects missing sessions and non-allow-listed methods',()=>{
+  const f=buildFixture();
+  assert.throws(()=>f.context.btosApi('','getBtosBootstrap',[]),/AUTH_SESSION_EXPIRED/i);
+  const session=f.context.btosIssueAuthSession_('admin@balajitechnologies.in','firebase-admin-uid',1800);
+  assert.throws(()=>f.context.btosApi(session,'setupDatabase_',[]),/not available through the authenticated API/i);
+});
+
+test('authenticated API gateway re-checks employee active status on every request',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const session=f.context.btosIssueAuthSession_('asha@example.com','firebase-uid-asha',1800);
+  f.context.setEmployeeStatus(employee.employeeId,'INACTIVE');
+  f.setActiveEmail('');
+  assert.throws(()=>f.context.btosApi(session,'getBtosBootstrap',[]),/not registered as an active employee/i);
 });
