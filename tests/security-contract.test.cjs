@@ -33,7 +33,9 @@ test('authenticated RPC gateway validates sessions and uses a method allowlist',
   const auth=read('Auth.gs');
   assert.match(auth,/function btosApi\(sessionToken, methodName, args\)/);
   assert.match(auth,/btosReadAuthSession_\(sessionToken\)/);
+  assert.match(auth,/Object\.prototype\.hasOwnProperty\.call\(methods, operation\)/);
   assert.match(auth,/if \(typeof method !== 'function'\) throw new Error/);
+  assert.match(auth,/args\.length > 10/);
   assert.match(auth,/BTOS_REQUEST_ACTOR_EMAIL_ = session.email/);
   assert.match(auth,/finally\s*\{\s*BTOS_REQUEST_ACTOR_EMAIL_ = previousActor;/);
 });
@@ -113,4 +115,15 @@ test('direct browser RPC calls are limited to authentication endpoints',()=>{
   const allowed=new Set(['getBtosLoginConfig','btosSignInWithGoogle','btosSignOut']);
   assert.ok(directCalls.length>0);
   assert.deepEqual([...new Set(directCalls)].filter(name=>!allowed.has(name)),[]);
+});
+
+
+test('public login configuration never returns Firebase API credentials',()=>{
+  const auth=read('Auth.gs');
+  const start=auth.indexOf('function getBtosLoginConfig');
+  const end=auth.indexOf('\nfunction btosReadGoogleCredentialClaims_',start);
+  const body=auth.slice(start,end);
+  assert.match(body,/return \{ configured: true, clientId: clientId, nonce: nonce \}/);
+  assert.doesNotMatch(body,/apiKey:/);
+  assert.doesNotMatch(body,/BTOS_FIREBASE_API_KEY:/);
 });
