@@ -69,7 +69,7 @@ function buildFixture() {
     formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
   };
   context.Logger={log:()=>{}};
-  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','Code.js']) {
+  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
   return {context,db,setActiveEmail(email){activeEmail=email;}};
