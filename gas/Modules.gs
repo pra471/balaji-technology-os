@@ -129,7 +129,10 @@ function saveEmployee(payload) {
       var deactivated=String(old.STATUS).toUpperCase()==='ACTIVE'&&input.status==='INACTIVE';
       var roomScopeChanged=String(old.DEPARTMENT_ID)!==input.departmentId||String(old.ROLE_ID)!==input.roleId;
       if(emailChanged||deactivated) revokeBtosEmployeeDriveAccess_(old.EMAIL);
-      else if(roomScopeChanged) btosRevokeRoomFileAccessForEmail_(old.EMAIL);
+      else {
+        if(roomScopeChanged) btosRevokeRoomFileAccessForEmail_(old.EMAIL);
+        if(String(old.STATUS).toUpperCase()==='ACTIVE'&&input.status==='ACTIVE'&&btosHasPermission_(old,'CALLS','VIEW')&&!btosHasPermission_(record,'CALLS','VIEW')) btosRevokeCallRecordingAccessForEmail_(old.EMAIL);
+      }
     } else btosAppend_('EMPLOYEES',record);
     btosAudit_(actor,old?'UPDATE':'CREATE','EMPLOYEES',id,'Employee profile saved: '+input.email);
     return {success:true,employeeId:id};
@@ -187,6 +190,7 @@ function setRolePermission(roleId,permissionId,granted) {
   if (existing) { existing.GRANTED=isGranted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
   else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
   if(String(permission.MODULE).toUpperCase()==='ROOMS'&&String(permission.ACTION).toUpperCase()==='VIEW'&&!isGranted) btosRevokeRoomFileAccessForRole_(roleId);
+  if(String(permission.MODULE).toUpperCase()==='CALLS'&&String(permission.ACTION).toUpperCase()==='VIEW'&&!isGranted) btosRevokeCallRecordingAccessForRole_(roleId);
   btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+isGranted);
   return {success:true};
 }
@@ -323,7 +327,11 @@ function listRecordings() {
   if (!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
   return rows.map(function(r){
     var item={RECORDING_ID:r.RECORDING_ID,CALL_ID:r.CALL_ID,FILE_NAME:r.FILE_NAME,UPLOADED_AT:r.UPLOADED_AT,REVIEW_STATUS:r.REVIEW_STATUS};
-    try { item.FILE_URL=DriveApp.getFileById(String(r.DRIVE_FILE_ID)).getUrl(); } catch(error) { item.FILE_URL=''; }
+    try {
+      var file=DriveApp.getFileById(String(r.DRIVE_FILE_ID));
+      if(!actor.IS_ADMIN) file.addViewer(actor.EMAIL);
+      item.FILE_URL=file.getUrl();
+    } catch(error) { item.FILE_URL=''; }
     return item;
   });
 }
