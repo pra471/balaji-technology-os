@@ -244,15 +244,17 @@ test('dashboard does not disclose announcements to a role without announcement p
 });
 
 
-test('project manager with edit permission can update their own project but cannot change its manager',()=>{
+test('project manager with edit permission can update project details but cannot reassign manager',()=>{
   const f=buildFixture(); const ids=setup(f);
   const developerRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Software Developer').ROLE_ID;
   const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development,developerRole);
   const project=f.context.saveProject({projectName:'Initial Project',clientName:'Client',projectManager:employee.employeeId,status:'PLANNED'});
   f.setActiveEmail('asha@example.com');
-  assert.throws(()=>f.context.updateProject({projectId:project.projectId,projectName:'Updated Project',clientName:'Client',status:'ACTIVE',projectManager:'OTHER'}),/must be active/i);
-  const update=f.context.updateProject({projectId:project.projectId,projectName:'Updated Project',clientName:'Client',status:'ACTIVE'});
+  const update=f.context.updateProject({projectId:project.projectId,projectName:'Updated Project',clientName:'Client',status:'ACTIVE',projectManager:'OTHER'});
   assert.equal(update.success,true);
+  const saved=f.context.btosFindById_('PROJECTS','PROJECT_ID',project.projectId);
+  assert.equal(saved.PROJECT_NAME,'Updated Project');
+  assert.equal(saved.PROJECT_MANAGER,employee.employeeId);
 });
 
 test('task update rejects inactive assignees and allows valid status changes',()=>{
