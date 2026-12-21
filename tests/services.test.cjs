@@ -369,3 +369,15 @@ test('dashboard attendance summary is hidden when attendance view permission is 
   const dashboard=f.context.getDashboardData();
   assert.equal(dashboard.attendance,null);
 });
+
+
+test('employees can update tasks in their own department but not another department',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const b=addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.sales);
+  const departmentTask=f.context.saveTask({title:'Department work',assignedTo:b.employeeId,departmentId:ids.sales});
+  const otherTask=f.context.saveTask({title:'Other department work',assignedTo:a.employeeId,departmentId:ids.development});
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.updateTaskStatus(departmentTask.taskId,'DONE'),/Task access denied/i);
+  assert.equal(f.context.updateTaskStatus(otherTask.taskId,'IN_PROGRESS').success,true);
+});
