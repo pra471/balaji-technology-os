@@ -12,10 +12,10 @@ This matrix describes the source implementation on the `build/full-platform` bra
 | Leads | Create/edit, assignment, status pipeline and employee-scoped listing |
 | Sales & calling | Call logs, Drive recording upload, employee-scoped recording access and admin review |
 | Projects | Create/edit, manager assignment and status tracking |
-| Tasks | Create/edit, assignment, priority/deadline/status, department visibility and task discussions |
+| Tasks | Create/edit, priority/deadline/status, department visibility and task discussions; Department Managers can assign only within their own department |
 | Attendance | Check-in/out, duplicate open-session prevention, history and work duration |
 | Daily reports | Employee submission and admin/company report view; employee self-view |
-| Leave | Request, employee self-view, administrator review and status |
+| Leave | Request, employee self-view, administrator review and status; strict date validation and overlapping pending/approved request prevention |
 | Accounts | Invoices, GST calculation, payment allocation, expense submission and admin expense approval |
 | Analytics | Task/lead/project status, attendance, department productivity and finance totals (admin-only) |
 | Announcements | Admin publish, employee notifications, unread count and read status |
@@ -31,4 +31,4 @@ This matrix describes the source implementation on the `build/full-platform` bra
 - Bulk employee CSV import and paged audit-history browsing are not included in this build.
 - No live Apps Script deployment test, Workspace permission test, large-sheet load test or quota test has been performed from GitHub CI.
 
-The repository test harness validates source syntax, the inline UI script, domain rules and mocked service/security contracts. It cannot certify live Google Workspace behaviour.
+The repository test harness validates source syntax, the inline UI script, domain rules and mocked service/security contracts. The latest successful CI run passed 64 tests and validated 12 Apps Script source files, one inline UI script and the manifest. It cannot certify live Google Workspace behaviour.
