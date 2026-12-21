@@ -23,8 +23,13 @@ function updateTask(payload) {
   if(!task) throw new Error('Task not found.');
   if(!actor.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID)) throw new Error('Task access denied.');
   var title=btosText_(payload.title,180);if(!title)throw new Error('Task title is required.');
-  var assignee=actor.IS_ADMIN?btosText_(payload.assignedTo,80):String(task.ASSIGNED_TO||actor.EMPLOYEE_ID);
-  if(assignee){var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);if(!employee||String(employee.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Task assignee must be active.');}
+  var canAssign=actor.IS_ADMIN||btosHasPermission_(actor,'TASKS','ASSIGN');
+  var assignee=canAssign?btosText_(payload.assignedTo,80):String(task.ASSIGNED_TO||actor.EMPLOYEE_ID);
+  if(assignee){
+    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);
+    if(!employee||String(employee.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Task assignee must be active.');
+    if(!actor.IS_ADMIN&&String(employee.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID))throw new Error('Department Managers can assign tasks only within their own department.');
+  }
   var projectId=btosText_(payload.projectId,80);
   if(projectId) {
     var selectedProject=btosFindById_('PROJECTS','PROJECT_ID',projectId);
