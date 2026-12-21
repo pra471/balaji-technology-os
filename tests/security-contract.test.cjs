@@ -13,9 +13,10 @@ test('business identity derives only from the verified OTP request context', () 
   assert.doesNotMatch(active[1],/Session\.getEffectiveUser/);
 });
 test('editor bootstrap identity is isolated from public business identity', () => {
-  const source=read('Security.gs');
+  const source=read('Security.gs'), code=read('Code.js');
   assert.match(source,/function btosEditorActiveEmail_\(\)/);
-  assert.match(source,/function initializeBtosFoundation_\(\)[\s\S]*?btosEditorActiveEmail_\(\)/);
+  assert.match(source,/context\.authType === 'EMAIL_OTP' \|\| context\.authType === 'EDITOR_BOOTSTRAP'/);
+  assert.match(code,/function initializeBtosSystem_\(\)[\s\S]*?authType:'EDITOR_BOOTSTRAP'[\s\S]*?BTOS_REQUEST_CONTEXT_=previous\|\|null/);
 });
 test('identity failure is closed', () => {
   const source=read('Security.gs');

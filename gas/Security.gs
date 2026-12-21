@@ -2,7 +2,7 @@
 var BTOS_REQUEST_CONTEXT_ = null;
 function btosActiveEmail_() {
   var context = BTOS_REQUEST_CONTEXT_;
-  var email = context && context.authType === 'EMAIL_OTP' ? context.email : '';
+  var email = context && (context.authType === 'EMAIL_OTP' || context.authType === 'EDITOR_BOOTSTRAP') ? context.email : '';
   email = String(email || '').trim().toLowerCase();
   if (!email) throw new Error('A valid BTOS OTP session is required. Sign in again.');
   return email;
