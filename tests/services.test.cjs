@@ -10,6 +10,7 @@ const gas = path.join(__dirname, '..', 'gas');
 function buildFixture() {
   let activeEmail = 'admin@balajitechnologies.in';
   let uid = 0;
+  let urlFetchHandler = null;
   const properties = new Map([
     ['BTOS_DATABASE_ID', 'mock-database'],
     ['BTOS_ADMIN_EMAIL', 'admin@balajitechnologies.in'],
@@ -73,7 +74,9 @@ function buildFixture() {
     DigestAlgorithm:{SHA_256:'SHA-256'},
     Charset:{UTF_8:'utf8'},
     computeDigest:(algorithm,value)=>Array.from(crypto.createHash('sha256').update(String(value)).digest()).map(b=>b>127?b-256:b),
-    base64EncodeWebSafe:bytes=>Buffer.from(bytes.map(b=>b<0?b+256:b)).toString('base64url')
+    base64EncodeWebSafe:bytes=>Buffer.from(bytes.map(b=>b<0?b+256:b)).toString('base64url'),
+    base64DecodeWebSafe:value=>Array.from(Buffer.from(String(value),'base64url')).map(b=>b>127?b-256:b),
+    newBlob:bytes=>({getDataAsString:()=>Buffer.from(bytes.map(b=>b<0?b+256:b)).toString('utf8')})
   };
   const authCache=new Map();
   context.CacheService={getScriptCache:()=>({
@@ -81,7 +84,7 @@ function buildFixture() {
     get:key=>authCache.has(key)?authCache.get(key):null,
     remove:key=>authCache.delete(key)
   })};
-  context.UrlFetchApp={fetch:()=>{throw new Error('Unexpected external fetch in unit test.');}};
+  context.UrlFetchApp={fetch:(url,options)=>{if(!urlFetchHandler)throw new Error('Unexpected external fetch in unit test.');return urlFetchHandler(url,options);}};
   context.Logger={log:()=>{}};
   const removedDriveShares=[];
   const addedDriveShares=[];
@@ -93,7 +96,7 @@ function buildFixture() {
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js','Auth.gs']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
-  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
+  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;},setUrlFetchHandler(handler){urlFetchHandler=handler;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
 }
 
 function setup(f) {
@@ -659,4 +662,91 @@ test('authenticated API gateway re-checks employee active status on every reques
   f.context.setEmployeeStatus(employee.employeeId,'INACTIVE');
   f.setActiveEmail('');
   assert.throws(()=>f.context.btosApi(session,'getBtosBootstrap',[]),/not registered as an active employee/i);
+});
+
+
+function makeGoogleIdToken(claims) {
+  const encode=object=>Buffer.from(JSON.stringify(object)).toString('base64url');
+  return encode({alg:'RS256',kid:'test-key'})+'.'+encode(claims)+'.test-signature';
+}
+
+test('Google sign-in exchanges the credential with Firebase and issues only an opaque app session',()=>{
+  const f=buildFixture();
+  const config=f.context.getBtosLoginConfig();
+  const now=Math.floor(Date.now()/1000);
+  const credential=makeGoogleIdToken({
+    iss:'https://accounts.google.com',
+    aud:'btos-test-client.apps.googleusercontent.com',
+    sub:'google-sub-admin',
+    email:'admin@balajitechnologies.in',
+    email_verified:true,
+    iat:now,
+    exp:now+600,
+    nonce:config.nonce
+  });
+  let requestedUrl='',requestBody='';
+  f.setUrlFetchHandler((url,options)=>{
+    requestedUrl=url;
+    requestBody=options.payload;
+    return {
+      getResponseCode:()=>200,
+      getContentText:()=>JSON.stringify({
+        providerId:'google.com',
+        localId:'firebase-admin-uid',
+        email:'admin@balajitechnologies.in',
+        emailVerified:true,
+        idToken:'firebase-id-token-secret',
+        expiresIn:'3600'
+      })
+    };
+  });
+  const result=f.context.btosSignInWithGoogle(credential,config.nonce);
+  assert.equal(result.success,true);
+  assert.equal(result.user.email,'admin@balajitechnologies.in');
+  assert.ok(result.sessionToken);
+  assert.equal(Object.prototype.hasOwnProperty.call(result,'idToken'),false);
+  assert.match(requestedUrl,/identitytoolkit\.googleapis\.com\/v1\/accounts:signInWithIdp/);
+  assert.match(requestBody,/providerId=google\.com/);
+  assert.ok(!JSON.stringify(result).includes('firebase-id-token-secret'));
+  assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/challenge has expired/i);
+});
+
+test('Google sign-in rejects a credential with the wrong OAuth audience before Firebase exchange',()=>{
+  const f=buildFixture();
+  const config=f.context.getBtosLoginConfig();
+  const now=Math.floor(Date.now()/1000);
+  const credential=makeGoogleIdToken({
+    iss:'https://accounts.google.com',
+    aud:'wrong-client.apps.googleusercontent.com',
+    sub:'google-sub-admin',
+    email:'admin@balajitechnologies.in',
+    email_verified:true,
+    iat:now,
+    exp:now+600,
+    nonce:config.nonce
+  });
+  let called=false;
+  f.setUrlFetchHandler(()=>{called=true;throw new Error('must not call Firebase');});
+  assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/audience/i);
+  assert.equal(called,false);
+});
+
+test('Google sign-in refuses an unregistered employee account before Firebase exchange',()=>{
+  const f=buildFixture();
+  const config=f.context.getBtosLoginConfig();
+  const now=Math.floor(Date.now()/1000);
+  const credential=makeGoogleIdToken({
+    iss:'https://accounts.google.com',
+    aud:'btos-test-client.apps.googleusercontent.com',
+    sub:'unknown-google-sub',
+    email:'unknown@example.com',
+    email_verified:true,
+    iat:now,
+    exp:now+600,
+    nonce:config.nonce
+  });
+  let called=false;
+  f.setUrlFetchHandler(()=>{called=true;throw new Error('must not call Firebase');});
+  assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/not registered as an active BTOS employee/i);
+  assert.equal(called,false);
 });
