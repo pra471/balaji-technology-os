@@ -45,7 +45,7 @@ test('unknown email abuse has a separate global throttle',()=>{
  assert.equal(f.sent.length,1);
  assert.ok(challenge.challengeId);
 });
-test('expired challenge cannot be exchanged for a session',()=>{()=>{
+test('expired challenge cannot be exchanged for a session',()=>{
  const f=fixture(),challenge=f.c.requestBtosLoginCode('employee@example.com');
  const key='BTOS_OTP_CHALLENGE_'+challenge.challengeId;
  const record=JSON.parse(f.cache.get(key));record.expiresAt=Date.now()-1;f.cache.put(key,JSON.stringify(record));
