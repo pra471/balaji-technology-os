@@ -322,7 +322,7 @@ function uploadCallRecording(payload) {
   if (!/^audio\/(mpeg|mp4|wav|ogg|webm)$/i.test(mime)) throw new Error('Unsupported recording format.');
   var bytes=Utilities.base64Decode(base64), blob=Utilities.newBlob(bytes,mime,btosText_(payload.fileName,150)||('call-'+call.CALL_ID));
   var file=DriveApp.getFolderById(driveId).createFile(blob);
-  if(!actor.IS_ADMIN){try{file.addViewer(actor.EMAIL);}catch(error){Logger.log('Recording uploader sharing could not be added: '+error.message);}}
+  if(!actor.IS_ADMIN&&btosHasPermission_(actor,'CALLS','VIEW')){try{file.addViewer(actor.EMAIL);}catch(error){Logger.log('Recording uploader sharing could not be added: '+error.message);}}
   var id=btosId_('REC');
   btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:call.CALL_ID,LEAD_ID:call.LEAD_ID,EMPLOYEE_ID:actor.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
   btosAudit_(actor.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded to configured company Drive folder.');
