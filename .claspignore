@@ -1,0 +1,11 @@
+.git/**
+.github/**
+docs/**
+scripts/**
+tests/**
+node_modules/**
+package.json
+README.md
+.clasp.json.example
+.gitignore
+.claspignore
