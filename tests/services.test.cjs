@@ -592,3 +592,27 @@ test('Department Managers see department tasks while normal employees see only t
   assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),true);
   assert.equal(f.context.updateTaskStatus(task.taskId,'IN_PROGRESS').success,true);
 });
+
+
+test('create-only roles cannot post room messages or upload inaccessible Drive files',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const role=f.context.saveRole({name:'Room Publisher Only',description:'No room read access'});
+  const employee=addEmployee(f,{...ids,employeeRole:role.roleId},'Asha Rao','asha@example.com',ids.development,role.roleId);
+  const createPermission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='ROOMS'&&p.ACTION==='CREATE');
+  f.context.setRolePermission(role.roleId,createPermission.PERMISSION_ID,true);
+  const room=f.context.saveRoom({name:'Company Room',accessType:'COMPANY'});
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.postRoomMessage(room.roomId,'Cannot read this room'),/view permission/i);
+  assert.throws(()=>f.context.uploadRoomAttachment({roomId:room.roomId,base64:'aGVsbG8=',mimeType:'text/plain',fileName:'test.txt'}),/view permission/i);
+  assert.throws(()=>f.context.createRoomMeeting({roomId:room.roomId,title:'Hidden room meeting',meetLink:'https://meet.google.com/abc-defg-hij'}),/room access required/i);
+});
+
+test('call recording upload requires both call create and view permissions',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const role=f.context.saveRole({name:'Call Upload Only',description:'No call read access'});
+  addEmployee(f,{...ids,employeeRole:role.roleId},'Asha Rao','asha@example.com',ids.sales,role.roleId);
+  const createPermission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='CALLS'&&p.ACTION==='CREATE');
+  f.context.setRolePermission(role.roleId,createPermission.PERMISSION_ID,true);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.uploadCallRecording({callId:'CALL-1',base64:'aGVsbG8=',mimeType:'audio/mpeg',fileName:'call.mp3'}),/Calls view permission/i);
+});
