@@ -564,3 +564,31 @@ test('project, task and invoice services reject reversed date ordering and impos
   assert.throws(()=>f.context.saveProject({projectName:'Invalid Date Project',startDate:'2026-02-31'}),/valid project start date/i);
   assert.throws(()=>f.context.saveInvoice({clientName:'Invalid Client',amount:100,issueDate:'2026-12-25',dueDate:'2026-12-24'}),/due date cannot be earlier/i);
 });
+
+
+test('ordinary employees cannot view, edit or discuss a coworker task in the same department',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const b=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
+  f.setActiveEmail('admin@balajitechnologies.com');
+  const task=f.context.saveTask({title:'Coworker private task',assignedTo:b.employeeId,departmentId:ids.development});
+  f.setActiveEmail('asha@example.com');
+  assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),false);
+  assert.throws(()=>f.context.updateTaskStatus(task.taskId,'DONE'),/Task access denied/i);
+  assert.throws(()=>f.context.listTaskComments(task.taskId),/Task access denied/i);
+});
+
+test('Department Managers see department tasks while normal employees see only their own',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const managerRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Department Manager').ROLE_ID;
+  const manager=addEmployee(f,ids,'Asha Manager','asha.manager@example.com',ids.development,managerRole);
+  const a=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
+  const b=addEmployee(f,ids,'Dev Two','dev.two@example.com',ids.development);
+  f.setActiveEmail('admin@balajitechnologies.com');
+  const task=f.context.saveTask({title:'Team task',assignedTo:b.employeeId,departmentId:ids.development});
+  f.setActiveEmail('dev.one@example.com');
+  assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),false);
+  f.setActiveEmail('asha.manager@example.com');
+  assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),true);
+  assert.equal(f.context.updateTaskStatus(task.taskId,'IN_PROGRESS').success,true);
+});
