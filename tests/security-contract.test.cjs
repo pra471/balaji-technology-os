@@ -35,7 +35,7 @@ test('authenticated RPC gateway validates sessions and uses a method allowlist',
   assert.match(auth,/btosReadAuthSession_\(sessionToken\)/);
   assert.match(auth,/if \(typeof method !== 'function'\) throw new Error/);
   assert.match(auth,/BTOS_REQUEST_ACTOR_EMAIL_ = session.email/);
-  assert.match(auth,/finally\\s*\\{\\s*BTOS_REQUEST_ACTOR_EMAIL_ = previousActor;/);
+  assert.match(auth,/finally\s*\{\s*BTOS_REQUEST_ACTOR_EMAIL_ = previousActor;/);
 });
 test('Google credentials are exchanged through Firebase; tokeninfo is not used for production authentication', () => {
   const auth=read('Auth.gs');
