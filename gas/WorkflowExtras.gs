@@ -30,3 +30,19 @@ function getMyNotificationsWithCount() {
   var rows=getMyNotifications();
   return {items:rows,unread:rows.filter(function(r){return r.IS_READ!==true&&String(r.IS_READ).toUpperCase()!=='TRUE'&&String(r.IS_READ)!=='1';}).length};
 }
+
+
+/** Writes a notification for an active employee using their employee record ID. */
+function btosNotifyEmployee_(employeeId,title,message) {
+  var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
+  if(!employee||String(employee.STATUS).toUpperCase()!=='ACTIVE') return false;
+  btosAppend_('NOTIFICATIONS',{
+    NOTIFICATION_ID:btosId_('NOT'),
+    EMPLOYEE_ID:employee.EMPLOYEE_ID,
+    TITLE:btosText_(title,160),
+    MESSAGE:btosText_(message,1000),
+    IS_READ:false,
+    CREATED_AT:new Date()
+  });
+  return true;
+}
