@@ -506,3 +506,30 @@ test('accounts outstanding includes only the unpaid balance on partially paid in
   const result=f.context.getAccountsData();
   assert.equal(result.outstanding,268);
 });
+
+
+test('Department Managers can assign and update tasks within their own department only',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const managerRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Department Manager').ROLE_ID;
+  const manager=addEmployee(f,ids,'Asha Manager','asha.manager@example.com',ids.development,managerRole);
+  const sameDepartment=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
+  const otherDepartment=addEmployee(f,ids,'Sales One','sales.one@example.com',ids.sales);
+  f.setActiveEmail('asha.manager@example.com');
+  const roster=f.context.listDepartmentEmployeesForTaskAssignment();
+  assert.deepEqual(Array.from(roster.map(x=>x.EMPLOYEE_ID)).sort(),[manager.employeeId,sameDepartment.employeeId].sort());
+  const task=f.context.saveTask({title:'Department deliverable',assignedTo:sameDepartment.employeeId});
+  assert.equal(f.context.btosFindById_('TASKS','TASK_ID',task.taskId).ASSIGNED_TO,sameDepartment.employeeId);
+  assert.throws(()=>f.context.saveTask({title:'Cross-department task',assignedTo:otherDepartment.employeeId}),/only within their own department/i);
+  assert.throws(()=>f.context.updateTask({taskId:task.taskId,title:'Cross-department reassignment',assignedTo:otherDepartment.employeeId,priority:'HIGH',status:'IN_PROGRESS'}),/only within their own department/i);
+  assert.equal(f.context.getBtosBootstrap().modules.find(m=>m.name==='TASKS').canAssign,true);
+});
+
+test('regular employees cannot use department task assignment roster or assign another user',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const colleague=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.listDepartmentEmployeesForTaskAssignment(),/do not have permission/i);
+  const task=f.context.saveTask({title:'My task',assignedTo:colleague.employeeId});
+  assert.equal(f.context.btosFindById_('TASKS','TASK_ID',task.taskId).ASSIGNED_TO,employee.employeeId);
+});
