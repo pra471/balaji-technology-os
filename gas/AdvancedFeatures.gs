@@ -79,7 +79,9 @@ function listRoomMeetings(roomId) {
   return btosRows_('MEETINGS').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).map(btosSafeRecord_);
 }
 function saveMeetingNotes(payload) {
-  var employee=btosRequire_('ROOMS','CREATE'), meeting=btosFindById_('MEETINGS','MEETING_ID',payload.meetingId);
+  var employee=btosRequire_('ROOMS','CREATE');
+  if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission required.');
+  var meeting=btosFindById_('MEETINGS','MEETING_ID',payload.meetingId);
   if(!meeting||!btosCanAccessRoom_(employee,meeting.ROOM_ID)) throw new Error('Meeting not found or room access denied.');
   var id=btosId_('NOTE');
   btosAppend_('MEETING_NOTES',{NOTE_ID:id,MEETING_ID:meeting.MEETING_ID,NOTES:btosText_(payload.notes,5000),ACTION_ITEMS:btosText_(payload.actionItems,3000),CREATED_BY:employee.EMAIL,CREATED_AT:new Date()});
