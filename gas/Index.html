@@ -10,10 +10,25 @@
 @media(max-width:1050px){.shell{grid-template-columns:220px minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.shell{display:block;padding:9px}.sidebar{position:fixed;left:9px;top:9px;bottom:9px;width:270px;height:auto;z-index:80;transform:translateX(calc(-100% - 18px));transition:transform .24s}.sidebar.open{transform:translateX(0)}.mobile-menu{display:inline-flex}.mobile-brand{display:block;font-size:11px;font-weight:800}.topbar{height:53px;padding-bottom:9px}.content{padding:3px 2px 24px}.page-head{align-items:flex-start;flex-direction:column;margin:10px 0 17px}.page-head h1{font-size:23px}.stats{gap:9px}.card{padding:13px}.stat-value{font-size:22px}.dashboard-grid{grid-template-columns:1fr}.roomlayout{grid-template-columns:1fr}.room-list{grid-template-columns:repeat(2,minmax(0,1fr))}.formgrid{grid-template-columns:1fr}.formfield.full{grid-column:auto}.top-actions .user-chip{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+.auth-screen{position:fixed;inset:0;z-index:500;display:none;place-items:center;padding:22px;background:radial-gradient(ellipse at 12% 8%,rgba(127,91,78,.24),transparent 36%),radial-gradient(ellipse at 88% 92%,rgba(111,83,74,.18),transparent 38%),#211d1f}
+.auth-screen.visible{display:grid}.auth-card{width:min(440px,100%);padding:30px;border:1px solid rgba(238,222,212,.16);border-radius:24px;background:rgba(58,48,48,.94);box-shadow:0 24px 80px rgba(0,0,0,.42);text-align:center}
+.auth-brand{display:grid;place-items:center;width:52px;height:52px;margin:0 auto 18px;border-radius:17px;background:linear-gradient(145deg,#a68c7d,#4d3d39);color:#fff;font-weight:800;font-size:20px}
+.auth-card h1{font-size:22px;letter-spacing:-.04em;margin:8px 0}.auth-card p{font-size:12px;color:#b8aaa2;line-height:1.6}.auth-action{display:flex;justify-content:center;margin:24px 0 12px;min-height:44px}.auth-message{min-height:20px;font-size:11px;color:#d7b17f}.auth-message.error{color:#d58f86}.auth-foot{font-size:10px;color:#8d7e78}
 </style>
 </head>
 <body data-theme="dark">
-<div class="shell">
+<div class="auth-screen visible" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-brand">BT</div>
+    <div class="eyebrow">BALAJI TECHNOLOGIES · SECURE ACCESS</div>
+    <h1>Sign in to your workspace</h1>
+    <p>Use the Google account registered with Balaji Technologies. Only active employees and the configured administrator can enter.</p>
+    <div class="auth-action"><div id="googleSignInButton"></div></div>
+    <div class="auth-message" id="authMessage" role="status">Loading secure sign-in…</div>
+    <div class="auth-foot">Your company data remains protected by server-side role permissions.</div>
+  </div>
+</div>
+<div class="shell" id="appShell" hidden>
 <aside class="sidebar" id="sidebar">
   <div class="brand"><div class="brandmark">BT</div><div><strong>BALAJI TECHNOLOGIES</strong><small>Operations workspace</small></div></div>
   <div class="navlabel">WORKSPACE</div>
@@ -37,24 +52,26 @@
 <main class="main">
   <header class="topbar">
     <div style="display:flex;align-items:center;gap:12px"><button class="iconbtn mobile-menu" id="menuBtn" aria-label="Open navigation">☰</button><div class="mobile-brand">BALAJI TECHNOLOGIES</div><div class="crumb" id="breadcrumb">Workspace / <strong>Overview</strong></div></div>
-    <div class="top-actions"><button class="iconbtn" id="notifyBtn" title="Notifications">♧</button><button class="iconbtn" id="themeBtn" title="Toggle theme">◐</button><button class="iconbtn" id="refreshBtn" title="Refresh data">↻</button><span class="user-chip pill" id="connectionState">Connecting</span></div>
+    <div class="top-actions"><button class="iconbtn" id="notifyBtn" title="Notifications">♧</button><button class="iconbtn" id="themeBtn" title="Toggle theme">◐</button><button class="iconbtn" id="refreshBtn" title="Refresh data">↻</button><button class="iconbtn hidden" id="logoutBtn" title="Sign out">Sign out</button><span class="user-chip pill" id="connectionState">Connected</span></div>
   </header>
   <section class="content" id="content"><div class="empty"><strong>Connecting to Balaji Technology OS</strong><p>Verifying your Google account and loading workspace permissions.</p></div></section>
 </main>
 </div>
 <div class="modal-backdrop" id="modalBackdrop"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-head"><h2 id="modalTitle">Create record</h2><button class="iconbtn" id="closeModal">✕</button></div><form id="modalForm"><div class="formgrid" id="modalFields"></div><div class="modal-foot"><button type="button" class="btn ghost" id="cancelModal">Cancel</button><button class="btn primary" type="submit">Save record</button></div></form></div></div>
 <div class="toast" id="toast" role="status"></div>
+<script src="https://accounts.google.com/gsi/client"></script>
 <script>
 (function(){
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const state={page:'dashboard',bootstrap:null,cache:{},employeeData:null,rooms:[],roomId:null,theme:localStorage.getItem('btos-theme')||'dark',modalSubmit:null};
+const state={page:'dashboard',bootstrap:null,cache:{},employeeData:null,rooms:[],roomId:null,theme:localStorage.getItem('btos-theme')||'dark',modalSubmit:null,sessionToken:null,loginNonce:null};
 const titles={dashboard:['Overview','Your company at a glance'],rooms:['Department rooms','Private team spaces, discussions and meetings'],employees:['Employees','People, roles, departments and access'],leads:['Lead management','Track prospects and follow-ups'],calls:['Sales & calling','Call activity and recording reviews'],projects:['Projects','Client delivery and project progress'],tasks:['Tasks','Work ownership, priority and deadlines'],attendance:['Attendance & leave','Daily attendance, reports and leave requests'],accounts:['Accounts','Invoices, payments and operating expenses'],analytics:['Analytics','Company-wide operational indicators'],announcements:['Announcements','Company updates and notifications'],settings:['Settings & audit','System health, access and audit history']};
 function esc(v){return String(v===null||v===undefined?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function initials(s){return String(s||'BT').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();}
 function toast(msg,error){const el=$('#toast');el.textContent=msg;el.classList.toggle('error',!!error);el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3800);}
-function call(name,...args){return new Promise((resolve,reject)=>{if(typeof google==='undefined'||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))))[name](...args);});}
-async function load(name,...args){try{return await call(name,...args);}catch(e){toast(e.message,true);throw e;}}
+function directCall(name,...args){return new Promise((resolve,reject)=>{if(typeof google==='undefined'||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))))[name](...args);});}
+function call(name,...args){return new Promise((resolve,reject)=>{if(!state.sessionToken){reject(new Error('Please sign in to continue.'));return;}if(typeof google==='undefined'||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e)))).btosApi(state.sessionToken,name,args);});}
+async function load(name,...args){try{return await call(name,...args);}catch(e){if(String(e.message||'').indexOf('AUTH_SESSION_EXPIRED:')===0){expireWorkspaceSession();}toast(e.message,true);throw e;}}
 function can(moduleName,action){if(state.bootstrap&&state.bootstrap.user.isAdmin)return true;const item=(state.bootstrap&&state.bootstrap.modules||[]).find(m=>m.name===String(moduleName).toUpperCase());return !!(item&&item['can'+String(action).charAt(0).toUpperCase()+String(action).slice(1).toLowerCase()]);}
 function fmtDate(v){if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?esc(v):d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
 function money(v){return '₹'+Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:2});}
@@ -210,8 +227,72 @@ $('#primaryNav').addEventListener('click',e=>{const b=e.target.closest('button[d
 $('#notifyBtn').onclick=()=>openNotifications().catch(e=>toast(e.message,true));$('#closeModal').onclick=closeModal;$('#cancelModal').onclick=closeModal;$('#modalBackdrop').addEventListener('click',e=>{if(e.target.id==='modalBackdrop')closeModal();});
 $('#themeBtn').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.body.dataset.theme=state.theme;localStorage.setItem('btos-theme',state.theme);};
 $('#refreshBtn').onclick=()=>renderPage();$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');
-async function boot(){document.body.dataset.theme=state.theme;try{state.bootstrap=await load('getBtosBootstrap');$('#connectionState').textContent='Connected';$('#sideName').textContent=state.bootstrap.user.name;$('#sideEmail').textContent=state.bootstrap.user.email;$('#sideAvatar').textContent=initials(state.bootstrap.user.name);const nav=state.bootstrap.modules||[];nav.forEach(m=>{const button=$('[data-page="'+m.id+'"]');if(button&&!m.canView)button.classList.add('hidden');});if(!state.bootstrap.user.isAdmin)$$('[data-page="settings"]').forEach(b=>b.classList.add('hidden'));await renderDashboard();}catch(e){$('#connectionState').textContent='Access blocked';$('#content').innerHTML=empty('Workspace access unavailable',e.message+' Contact the company administrator if you believe this is an error.');$('#sideName').textContent='Not authorised';$('#sideEmail').textContent='Identity verification required';}}
-boot();
+function setAuthMessage(message,isError){const el=$('#authMessage');if(!el)return;el.textContent=message;el.classList.toggle('error',!!isError);}
+async function expireWorkspaceSession(){state.sessionToken=null;state.bootstrap=null;$('#appShell').hidden=true;$('#authScreen').classList.add('visible');$('#logoutBtn').classList.add('hidden');setAuthMessage('Your session ended. Sign in again to continue.',false);await startGoogleLogin();}
+async function startGoogleLogin(){
+  try{
+    setAuthMessage('Preparing Google sign-in…',false);
+    const config=await directCall('getBtosLoginConfig');
+    if(!config||!config.configured){setAuthMessage(config&&config.message?config.message:'Google sign-in is not configured. Contact the administrator.',true);return;}
+    if(!window.google||!google.accounts||!google.accounts.id){setAuthMessage('Google sign-in could not load. Refresh the page and try again.',true);return;}
+    state.loginNonce=config.nonce;
+    google.accounts.id.initialize({client_id:config.clientId,nonce:config.nonce,auto_select:false,callback:handleGoogleCredential});
+    $('#googleSignInButton').innerHTML='';
+    google.accounts.id.renderButton($('#googleSignInButton'),{type:'standard',theme:'filled_black',size:'large',shape:'rectangular',text:'signin_with',width:300});
+    setAuthMessage('Choose the Google account registered with your company.',false);
+  }catch(error){setAuthMessage(error.message||'Unable to prepare secure sign-in.',true);}
+}
+async function handleGoogleCredential(response){
+  if(!response||!response.credential){setAuthMessage('Google did not return a sign-in credential. Try again.',true);return;}
+  setAuthMessage('Verifying your Google account…',false);
+  try{
+    const result=await directCall('btosSignInWithGoogle',response.credential,state.loginNonce);
+    state.sessionToken=result.sessionToken;
+    state.loginNonce=null;
+    $('#authScreen').classList.remove('visible');
+    $('#appShell').hidden=false;
+    $('#logoutBtn').classList.remove('hidden');
+    await bootWorkspace();
+  }catch(error){
+    state.sessionToken=null;
+    setAuthMessage(error.message||'Sign-in failed. Please try again.',true);
+    await startGoogleLogin();
+  }
+}
+async function bootWorkspace(){
+  document.body.dataset.theme=state.theme;
+  try{
+    state.bootstrap=await load('getBtosBootstrap');
+    $('#connectionState').textContent='Connected';
+    $('#sideName').textContent=state.bootstrap.user.name;
+    $('#sideEmail').textContent=state.bootstrap.user.email;
+    $('#sideAvatar').textContent=initials(state.bootstrap.user.name);
+    const nav=state.bootstrap.modules||[];
+    nav.forEach(m=>{const button=$('[data-page="'+m.id+'"]');if(button&&!m.canView)button.classList.add('hidden');});
+    if(!state.bootstrap.user.isAdmin)$('[data-page="settings"]').forEach(b=>b.classList.add('hidden'));
+    await renderDashboard();
+  }catch(error){
+    state.sessionToken=null;
+    $('#appShell').hidden=true;
+    $('#authScreen').classList.add('visible');
+    setAuthMessage(error.message||'Your account could not access the workspace.',true);
+    await startGoogleLogin();
+  }
+}
+async function signOutWorkspace(){
+  const token=state.sessionToken;
+  state.sessionToken=null;
+  state.bootstrap=null;
+  try{if(token)await directCall('btosSignOut',token);}catch(error){}
+  if(window.google&&google.accounts&&google.accounts.id)google.accounts.id.disableAutoSelect();
+  $('#appShell').hidden=true;
+  $('#authScreen').classList.add('visible');
+  $('#logoutBtn').classList.add('hidden');
+  await startGoogleLogin();
+}
+$('#logoutBtn').onclick=()=>signOutWorkspace();
+document.body.dataset.theme=state.theme;
+startGoogleLogin();
 })();
 </script>
 </body></html>
