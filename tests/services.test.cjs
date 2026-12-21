@@ -341,3 +341,31 @@ test('generic lead reader filters rows by assigned employee instead of an unrela
   assert.equal(rows.length,1);
   assert.equal(rows[0].COMPANY_NAME,'Asha Lead');
 });
+
+
+test('employee roles cannot grant themselves administrator-only module visibility',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  for(const moduleName of ['EMPLOYEES','ANALYTICS','SETTINGS']){
+    const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE===moduleName&&p.ACTION==='VIEW');
+    if(permission)f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,true);
+  }
+  f.setActiveEmail('asha@example.com');
+  const bootstrap=f.context.getBtosBootstrap();
+  for(const moduleName of ['EMPLOYEES','ANALYTICS','SETTINGS']){
+    const module=bootstrap.modules.find(m=>m.name===moduleName);
+    assert.equal(module.canView,false,moduleName+' should remain administrator-only');
+    assert.equal(module.canCreate,false,moduleName+' create should remain administrator-only');
+  }
+});
+
+test('dashboard attendance summary is hidden when attendance view permission is revoked',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.context.btosAppend_('ATTENDANCE',{ATTENDANCE_ID:'ATT-TEST',EMPLOYEE_ID:employee.employeeId,CHECK_IN:new Date(),CHECK_OUT:'',WORK_DURATION:'',STATUS:'PRESENT',DATE:'2026-12-21'});
+  const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='ATTENDANCE'&&p.ACTION==='VIEW');
+  f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false);
+  f.setActiveEmail('asha@example.com');
+  const dashboard=f.context.getDashboardData();
+  assert.equal(dashboard.attendance,null);
+});
