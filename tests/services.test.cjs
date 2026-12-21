@@ -781,3 +781,18 @@ test('Google sign-in rejects a Firebase identity whose federated subject differs
   }));
   assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/subject did not match/i);
 });
+
+
+test('sign-out invalidates the server-side session handle',()=>{
+  const f=buildFixture();
+  const token=f.context.btosIssueAuthSession_('admin@balajitechnologies.in','firebase-admin-uid',1800);
+  assert.equal(f.context.btosSignOut(token).success,true);
+  assert.throws(()=>f.context.btosApi(token,'getBtosBootstrap',[]),/AUTH_SESSION_EXPIRED/i);
+});
+
+test('authenticated RPC allowlist rejects inherited object property names',()=>{
+  const f=buildFixture();
+  const token=f.context.btosIssueAuthSession_('admin@balajitechnologies.in','firebase-admin-uid',1800);
+  assert.throws(()=>f.context.btosApi(token,'constructor',[]),/not available through the authenticated API/i);
+  assert.throws(()=>f.context.btosApi(token,'toString',[]),/not available through the authenticated API/i);
+});
