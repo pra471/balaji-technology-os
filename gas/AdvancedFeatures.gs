@@ -12,9 +12,39 @@ function seedBtosRoleDefaults() {
       'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.CREATE','TASKS.EDIT',
       'ATTENDANCE.VIEW','ATTENDANCE.CREATE','DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE',
       'LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
-      'LEADS.VIEW','LEADS.CREATE','CALLS.VIEW','CALLS.CREATE','PROJECTS.VIEW','PROJECTS.CREATE'
+      'LEADS.VIEW','LEADS.CREATE','LEADS.EDIT','CALLS.VIEW','CALLS.CREATE','PROJECTS.VIEW','PROJECTS.CREATE','PROJECTS.EDIT'
+    ],
+    'Sales Executive':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.EDIT','ATTENDANCE.VIEW','ATTENDANCE.CREATE',
+      'DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE','LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
+      'LEADS.VIEW','LEADS.CREATE','LEADS.EDIT','CALLS.VIEW','CALLS.CREATE'
+    ],
+    'Accounts Officer':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.EDIT','ATTENDANCE.VIEW','ATTENDANCE.CREATE',
+      'DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE','LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
+      'ACCOUNTS.VIEW','ACCOUNTS.CREATE'
+    ],
+    'Software Developer':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.CREATE','TASKS.EDIT','ATTENDANCE.VIEW','ATTENDANCE.CREATE',
+      'DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE','LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
+      'PROJECTS.VIEW','PROJECTS.CREATE','PROJECTS.EDIT'
+    ],
+    'Data Collection Associate':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.EDIT','ATTENDANCE.VIEW','ATTENDANCE.CREATE',
+      'DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE','LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
+      'LEADS.VIEW','LEADS.CREATE'
     ]
   };
+  var roleSeeds=[
+    ['Sales Executive','Lead outreach, qualification and follow-up'],
+    ['Accounts Officer','Invoices, payments and expense operations'],
+    ['Software Developer','Software project and task delivery'],
+    ['Data Collection Associate','Client research and data entry']
+  ];
+  roleSeeds.forEach(function(seed){
+    var exists=btosRows_('ROLES').some(function(r){return String(r.ROLE_NAME).toLowerCase()===seed[0].toLowerCase();});
+    if(!exists) btosAppend_('ROLES',{ROLE_ID:btosId_('ROLE'),ROLE_NAME:seed[0],DESCRIPTION:seed[1],IS_SYSTEM_ROLE:true,STATUS:'ACTIVE',CREATED_AT:new Date()});
+  });
   Object.keys(defaults).forEach(function(roleName) {
     var role=btosRows_('ROLES').filter(function(r){return String(r.ROLE_NAME).toLowerCase()===roleName.toLowerCase();})[0];
     if(!role) return;
