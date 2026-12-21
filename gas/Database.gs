@@ -1,4 +1,4 @@
-/** Spreadsheet repository. All writes are serialised with a script lock. */
+/** Spreadsheet repository. High-contention multi-step writes use a script lock. */
 function getBtosDatabase_() {
   var id = PropertiesService.getScriptProperties().getProperty(BTOS.DB_PROPERTY);
   if (!id) throw new Error('Company database is not configured. Run setupDatabase_() once or set BTOS_DATABASE_ID.');
