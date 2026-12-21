@@ -5,7 +5,6 @@ var BTOS = Object.freeze({
   TIME_ZONE: 'Asia/Kolkata',
   DB_PROPERTY: 'BTOS_DATABASE_ID',
   ADMIN_PROPERTY: 'BTOS_ADMIN_EMAIL',
-  DEFAULT_ADMIN_EMAIL: 'admin@balajitechnologies.in',
   PROFILE_PHOTO_COLUMN: 'PROFILE_PHOTO_URL',
   SCHEMAS: {
     CONFIG: ['KEY','VALUE','DESCRIPTION'],
