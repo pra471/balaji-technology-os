@@ -4,10 +4,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const gas = path.join(__dirname, '..', 'gas');
 const read = name => fs.readFileSync(path.join(gas,name),'utf8');
-test('identity derives from active user, never effective user', () => {
+test('business identity derives only from the verified OTP request context', () => {
   const source=read('Security.gs');
-  assert.match(source,/Session\.getActiveUser\(\)\.getEmail\(\)/);
-  assert.doesNotMatch(source,/Session\.getEffectiveUser\(\)\.getEmail\(\)/);
+  const active=source.match(/function btosActiveEmail_\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(active);
+  assert.match(active[1],/context\.authType === 'EMAIL_OTP'/);
+  assert.doesNotMatch(active[1],/Session\.getActiveUser/);
+  assert.doesNotMatch(active[1],/Session\.getEffectiveUser/);
+});
+test('editor bootstrap identity is isolated from public business identity', () => {
+  const source=read('Security.gs'), code=read('Code.js');
+  assert.match(source,/function btosEditorActiveEmail_\(\)/);
+  assert.match(source,/context\.authType === 'EMAIL_OTP' \|\| context\.authType === 'EDITOR_BOOTSTRAP'/);
+  assert.match(code,/function initializeBtosSystem_\(\)[\s\S]*?authType:'EDITOR_BOOTSTRAP'[\s\S]*?BTOS_REQUEST_CONTEXT_=previous\|\|null/);
 });
 test('identity failure is closed', () => {
   const source=read('Security.gs');
@@ -66,8 +75,8 @@ test('administrator-only modules are hard-denied by role permission evaluation',
 });
 
 test('browser business calls use the server-issued email-code RPC session',()=>{const ui=read('Index.html'),code=read('Code.js'),auth=read('Auth.gs');assert.match(ui,/\.btosRpc\(state\.authToken,name,args\)/);assert.match(code,/function btosRpc\(/);assert.match(auth,/function verifyBtosLoginCode\(/);});
-test('OTP limits and logout controls are defined',()=>{const auth=read('Auth.gs');assert.match(auth,/OTP_TTL_SECONDS:\s*300/);assert.match(auth,/MAX_OTP_ATTEMPTS:\s*5/);assert.match(auth,/EMAIL_REQUEST_LIMIT:\s*3/);assert.match(auth,/GLOBAL_REQUEST_LIMIT:\s*20/);assert.match(auth,/function logoutBtosSession\(/);assert.doesNotMatch(auth,/oauth2\.googleapis\.com\/tokeninfo/);});
-test('RPC identity context is restored and effective user is not used',()=>{const s=read('Security.gs'),c=read('Code.js');assert.match(s,/BTOS_REQUEST_CONTEXT_ && BTOS_REQUEST_CONTEXT_\.email/);assert.ok(c.includes('BTOS_REQUEST_CONTEXT_=previous||null'));assert.doesNotMatch(s,/Session\.getEffectiveUser\(\)\.getEmail\(\)/);});
+test('OTP limits and logout controls are defined',()=>{const auth=read('Auth.gs');assert.match(auth,/OTP_TTL_SECONDS:\s*300/);assert.match(auth,/MAX_OTP_ATTEMPTS:\s*5/);assert.match(auth,/EMAIL_REQUEST_LIMIT:\s*3/);assert.match(auth,/GLOBAL_REQUEST_LIMIT:\s*20/);assert.match(auth,/UNKNOWN_GLOBAL_REQUEST_LIMIT:\s*60/);assert.match(auth,/function logoutBtosSession\(/);assert.doesNotMatch(auth,/oauth2\.googleapis\.com\/tokeninfo/);});
+test('RPC identity context is scoped to OTP and restored after each call',()=>{const s=read('Security.gs'),c=read('Code.js');assert.match(s,/context && \(context\.authType === 'EMAIL_OTP' \|\| context\.authType === 'EDITOR_BOOTSTRAP'\)/);assert.ok(c.includes("authType:'EMAIL_OTP'"));assert.ok(c.includes('BTOS_REQUEST_CONTEXT_=previous||null'));assert.doesNotMatch(s,/Session\.getEffectiveUser\(\)\.getEmail\(\)/);});
 
 test('admin UI operations use the authenticated RPC allowlist', () => {
   const code=read('Code.js');

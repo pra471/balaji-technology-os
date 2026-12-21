@@ -49,10 +49,17 @@ function setupDatabase_() {
 }
 
 function initializeBtosSystem_() {
-  var foundation=initializeBtosFoundation_();
-  var seeds=btosSeedSystem();
-  var roleDefaults=seedBtosRoleDefaults();
-  return {success:true,foundation:foundation,seeds:seeds,roleDefaults:roleDefaults};
+  var previous=BTOS_REQUEST_CONTEXT_;
+  var actor=btosEditorActiveEmail_();
+  BTOS_REQUEST_CONTEXT_={email:actor,authType:'EDITOR_BOOTSTRAP'};
+  try {
+    var foundation=initializeBtosFoundation_();
+    var seeds=btosSeedSystem();
+    var roleDefaults=seedBtosRoleDefaults();
+    return {success:true,foundation:foundation,seeds:seeds,roleDefaults:roleDefaults};
+  } finally {
+    BTOS_REQUEST_CONTEXT_=previous||null;
+  }
 }
 
 /** Safe runtime diagnostics. Only owner/admin can call this. */

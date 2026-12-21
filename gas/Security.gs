@@ -1,10 +1,15 @@
 /** Identity and role enforcement. Every service checks permissions server-side. */
 var BTOS_REQUEST_CONTEXT_ = null;
 function btosActiveEmail_() {
-  var email = BTOS_REQUEST_CONTEXT_ && BTOS_REQUEST_CONTEXT_.email || '';
-  if (!email) {
-    try { email = Session.getActiveUser().getEmail(); } catch (error) {}
-  }
+  var context = BTOS_REQUEST_CONTEXT_;
+  var email = context && (context.authType === 'EMAIL_OTP' || context.authType === 'EDITOR_BOOTSTRAP') ? context.email : '';
+  email = String(email || '').trim().toLowerCase();
+  if (!email) throw new Error('A valid BTOS OTP session is required. Sign in again.');
+  return email;
+}
+function btosEditorActiveEmail_() {
+  var email = '';
+  try { email = Session.getActiveUser().getEmail() || ''; } catch (error) {}
   email = String(email || '').trim().toLowerCase();
   if (!email) throw new Error('Google identity could not be verified. Access is denied.');
   return email;
@@ -66,7 +71,7 @@ function btosRequire_(moduleName, action) {
 function initializeBtosFoundation_() {
   // This underscore-suffixed bootstrap is intentionally callable only from the
   // Apps Script editor, never from google.script.run.
-  var actor = btosActiveEmail_();
+  var actor = btosEditorActiveEmail_();
   var properties = PropertiesService.getScriptProperties();
   var configured = String(properties.getProperty(BTOS.ADMIN_PROPERTY) || '').trim().toLowerCase();
   if (configured && configured !== actor) throw new Error('Only the already configured company administrator can initialize BTOS.');

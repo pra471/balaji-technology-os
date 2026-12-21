@@ -18,7 +18,8 @@ test('unknown email gets generic response and no code',()=>{const f=fixture(),a=
 test('five wrong codes invalidate challenge',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com');for(let i=0;i<5;i++)assert.throws(()=>f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com','999999'),/invalid or expired/i);assert.equal(f.cache.get('BTOS_OTP_CHALLENGE_'+ch.challengeId),null);});
 test('per-email throttle caps delivery at three',()=>{const f=fixture();for(let i=0;i<4;i++)f.c.requestBtosLoginCode('employee@example.com');assert.equal(f.sent.length,3);});
 test('deactivated employee cannot verify an issued code',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),v=getCode(f);f.employees[0].STATUS='INACTIVE';assert.throws(()=>f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',v),/invalid or expired/i);});
-test('RPC requires session, scopes identity to call and blocks unlisted methods',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),s=f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',getCode(f));assert.equal(f.c.btosRpc(s.token,'getBtosBootstrap',[]).authenticatedEmail,'employee@example.com');assert.equal(f.c.btosActiveEmail_(),'admin@balajitechnologies.in');assert.throws(()=>f.c.btosRpc(s.token,'requestBtosLoginCode',['employee@example.com']),/operation is not available/i);assert.throws(()=>f.c.btosRpc('bad','getBtosBootstrap',[]),/session is invalid or expired/i);});
+test('RPC requires session, scopes identity to call and blocks unlisted methods',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),s=f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',getCode(f));assert.equal(f.c.btosRpc(s.token,'getBtosBootstrap',[]).authenticatedEmail,'employee@example.com');assert.throws(()=>f.c.btosActiveEmail_(),/OTP session is required/i);assert.throws(()=>f.c.btosRpc(s.token,'requestBtosLoginCode',['employee@example.com']),/operation is not available/i);assert.throws(()=>f.c.btosRpc('bad','getBtosBootstrap',[]),/session is invalid or expired/i);});
+test('direct business calls cannot fall back to the active Google identity',()=>{const f=fixture();f.c.BTOS_REQUEST_CONTEXT_=null;assert.throws(()=>f.c.getBtosBootstrap(),/OTP session is required/i);assert.throws(()=>f.c.btosActiveEmail_(),/OTP session is required/i);});
 test('logout revokes session',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),s=f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',getCode(f));f.c.logoutBtosSession(s.token);assert.throws(()=>f.c.btosResolveSessionEmail_(s.token),/invalid or expired/i);});
 
 test('global throttle caps eligible account deliveries at twenty in a window',()=>{
@@ -26,6 +27,23 @@ test('global throttle caps eligible account deliveries at twenty in a window',()
  f.c.btosAuthEmailIsEligible_=()=>true;
  for(let i=0;i<25;i++) f.c.requestBtosLoginCode('staff'+i+'@example.com');
  assert.equal(f.sent.length,20);
+});
+test('unknown email attempts do not consume the legitimate delivery allowance',()=>{
+ const f=fixture();
+ for(let i=0;i<25;i++) f.c.requestBtosLoginCode('unknown'+i+'@example.com');
+ assert.equal(f.sent.length,0);
+ const challenge=f.c.requestBtosLoginCode('employee@example.com');
+ assert.equal(f.sent.length,1);
+ assert.ok(challenge.challengeId);
+});
+test('unknown email abuse has a separate global throttle',()=>{
+ const f=fixture();
+ for(let i=0;i<65;i++) f.c.requestBtosLoginCode('unknown'+i+'@example.com');
+ assert.equal(f.sent.length,0);
+ assert.equal(f.c.btosAuthUnknownRateAllowed_(),false);
+ const challenge=f.c.requestBtosLoginCode('employee@example.com');
+ assert.equal(f.sent.length,1);
+ assert.ok(challenge.challengeId);
 });
 test('expired challenge cannot be exchanged for a session',()=>{
  const f=fixture(),challenge=f.c.requestBtosLoginCode('employee@example.com');

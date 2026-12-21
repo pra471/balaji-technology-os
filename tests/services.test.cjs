@@ -79,11 +79,12 @@ function buildFixture() {
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
-  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
+  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;context.BTOS_REQUEST_CONTEXT_={email:email,authType:'EMAIL_OTP'};},clearRequestContext(){context.BTOS_REQUEST_CONTEXT_=null;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
 }
 
 function setup(f) {
   f.context.initializeBtosFoundation_();
+  f.setActiveEmail('admin@balajitechnologies.in');
   f.context.btosSeedSystem();
   f.context.seedBtosRoleDefaults();
   const departments=f.context.btosRows_('DEPARTMENTS');
@@ -114,6 +115,13 @@ test('administrator can create an employee and duplicate email is rejected',()=>
   assert.ok(created.employeeId.startsWith('EMP-'));
   assert.throws(()=>addEmployee(f,ids,'Asha Duplicate','ASHA@example.com',ids.development),/already exists/i);
   assert.equal(f.context.getEmployeeManagementData().employees.length,1);
+});
+
+test('direct public business calls are denied without an OTP request context',()=>{
+  const f=buildFixture(); setup(f);
+  f.clearRequestContext();
+  assert.throws(()=>f.context.getBtosBootstrap(),/OTP session is required/i);
+  assert.throws(()=>f.context.getEmployeeManagementData(),/OTP session is required/i);
 });
 
 test('non-administrator cannot call administrator employee data service',()=>{
