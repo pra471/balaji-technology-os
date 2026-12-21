@@ -217,7 +217,9 @@ function addRoomMember(roomId,employeeId) {
   if (membership) { membership.STATUS='ACTIVE'; btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership); }
   else btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:roomId,EMPLOYEE_ID:employeeId,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});
   btosAudit_(actor,'ADD_MEMBER','ROOMS',roomId,'Room member added: '+employee.EMAIL);
-  btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){try{DriveApp.getFileById(String(m.ATTACHMENT_ID)).addViewer(employee.EMAIL);}catch(error){Logger.log('Room file share failed: '+error.message);}});
+  if(btosHasPermission_(employee,'ROOMS','VIEW')) {
+    btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){try{DriveApp.getFileById(String(m.ATTACHMENT_ID)).addViewer(employee.EMAIL);}catch(error){Logger.log('Room file share failed: '+error.message);}});
+  }
   return {success:true};
 }
 function btosCanAccessRoom_(employee,roomId) {
