@@ -169,12 +169,15 @@ function btosEnsureRoomDepartmentColumn_() {
 function btosShareRoomFile_(file,roomId) {
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if(!room) throw new Error('Room not found.');
-  var employees=btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';});
+  var employees=btosRows_('EMPLOYEES').filter(function(e){
+    return String(e.STATUS).toUpperCase()==='ACTIVE' && btosHasPermission_(e,'ROOMS','VIEW');
+  });
   var memberEmails=[];
   if(String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') memberEmails=employees.map(function(e){return e.EMAIL;});
   else if(String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT') memberEmails=employees.filter(function(e){return String(e.DEPARTMENT_ID)===String(room.DEPARTMENT_ID);}).map(function(e){return e.EMAIL;});
   else memberEmails=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.STATUS).toUpperCase()==='ACTIVE';}).map(function(m){
-    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);return employee&&employee.EMAIL;
+    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);
+    return employee && String(employee.STATUS).toUpperCase()==='ACTIVE' && btosHasPermission_(employee,'ROOMS','VIEW') ? employee.EMAIL : '';
   }).filter(Boolean);
   memberEmails.forEach(function(email){
     try { file.addViewer(email); } catch(error) { Logger.log('Could not share room attachment with '+email+': '+error.message); }
