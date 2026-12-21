@@ -24,7 +24,7 @@
     <h1>Sign in to your workspace</h1>
     <p>Use the Google account registered with Balaji Technologies. Only active employees and the configured administrator can enter.</p>
     <div class="auth-action"><div id="googleSignInButton"></div></div>
-    <div class="auth-message" id="authMessage" role="status">Loading secure sign-in…</div>
+    <div class="auth-message" id="authMessage" role="status">Loading secure sign-in…</div><button class="btn" id="authRetryBtn" type="button" style="display:none;margin:10px auto 0">Refresh sign-in</button>
     <div class="auth-foot">Your company data remains protected by server-side role permissions.</div>
   </div>
 </div>
@@ -228,22 +228,30 @@ $('#notifyBtn').onclick=()=>openNotifications().catch(e=>toast(e.message,true));
 $('#themeBtn').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.body.dataset.theme=state.theme;localStorage.setItem('btos-theme',state.theme);};
 $('#refreshBtn').onclick=()=>renderPage();$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');
 function setAuthMessage(message,isError){const el=$('#authMessage');if(!el)return;el.textContent=message;el.classList.toggle('error',!!isError);}
-async function expireWorkspaceSession(){state.sessionToken=null;state.bootstrap=null;$('#appShell').hidden=true;$('#authScreen').classList.add('visible');$('#logoutBtn').classList.add('hidden');setAuthMessage('Your session ended. Sign in again to continue.',false);await startGoogleLogin();}
+function showAuthRetry(){const button=$('#authRetryBtn');if(button)button.style.display='inline-flex';}
+$('#authRetryBtn').onclick=()=>window.location.reload();
+async function expireWorkspaceSession(){
+  state.sessionToken=null;
+  state.bootstrap=null;
+  window.location.reload();
+}
 async function startGoogleLogin(){
   try{
     setAuthMessage('Preparing Google sign-in…',false);
     const config=await directCall('getBtosLoginConfig');
-    if(!config||!config.configured){setAuthMessage(config&&config.message?config.message:'Google sign-in is not configured. Contact the administrator.',true);return;}
-    if(!window.google||!google.accounts||!google.accounts.id){setAuthMessage('Google sign-in could not load. Refresh the page and try again.',true);return;}
+    if(!config||!config.configured){setAuthMessage(config&&config.message?config.message:'Google sign-in is not configured. Contact the administrator.',true);showAuthRetry();return;}
+    if(!window.google||!google.accounts||!google.accounts.id){setAuthMessage('Google sign-in could not load. Refresh the page and try again.',true);showAuthRetry();return;}
     state.loginNonce=config.nonce;
+    // Google Identity Services should be initialized once per page load.
+    // Retry, logout and session expiry reload the page to obtain a fresh nonce.
     google.accounts.id.initialize({client_id:config.clientId,nonce:config.nonce,auto_select:false,callback:handleGoogleCredential});
     $('#googleSignInButton').innerHTML='';
     google.accounts.id.renderButton($('#googleSignInButton'),{type:'standard',theme:'filled_black',size:'large',shape:'rectangular',text:'signin_with',width:300});
     setAuthMessage('Choose the Google account registered with your company.',false);
-  }catch(error){setAuthMessage(error.message||'Unable to prepare secure sign-in.',true);}
+  }catch(error){setAuthMessage(error.message||'Unable to prepare secure sign-in.',true);showAuthRetry();}
 }
 async function handleGoogleCredential(response){
-  if(!response||!response.credential){setAuthMessage('Google did not return a sign-in credential. Try again.',true);return;}
+  if(!response||!response.credential){setAuthMessage('Google did not return a sign-in credential. Refresh the page and try again.',true);showAuthRetry();return;}
   setAuthMessage('Verifying your Google account…',false);
   try{
     const result=await directCall('btosSignInWithGoogle',response.credential,state.loginNonce);
@@ -255,8 +263,8 @@ async function handleGoogleCredential(response){
     await bootWorkspace();
   }catch(error){
     state.sessionToken=null;
-    setAuthMessage(error.message||'Sign-in failed. Please try again.',true);
-    await startGoogleLogin();
+    setAuthMessage(error.message||'Sign-in failed. Refresh the page to try again.',true);
+    showAuthRetry();
   }
 }
 async function bootWorkspace(){
@@ -269,14 +277,16 @@ async function bootWorkspace(){
     $('#sideAvatar').textContent=initials(state.bootstrap.user.name);
     const nav=state.bootstrap.modules||[];
     nav.forEach(m=>{const button=$('[data-page="'+m.id+'"]');if(button&&!m.canView)button.classList.add('hidden');});
-    if(!state.bootstrap.user.isAdmin)$('[data-page="settings"]').forEach(b=>b.classList.add('hidden'));
+    if(!state.bootstrap.user.isAdmin)$$('[data-page="settings"]').forEach(b=>b.classList.add('hidden'));
     await renderDashboard();
   }catch(error){
+    const token=state.sessionToken;
     state.sessionToken=null;
+    try{if(token)await directCall('btosSignOut',token);}catch(signOutError){}
     $('#appShell').hidden=true;
     $('#authScreen').classList.add('visible');
     setAuthMessage(error.message||'Your account could not access the workspace.',true);
-    await startGoogleLogin();
+    showAuthRetry();
   }
 }
 async function signOutWorkspace(){
@@ -285,10 +295,7 @@ async function signOutWorkspace(){
   state.bootstrap=null;
   try{if(token)await directCall('btosSignOut',token);}catch(error){}
   if(window.google&&google.accounts&&google.accounts.id)google.accounts.id.disableAutoSelect();
-  $('#appShell').hidden=true;
-  $('#authScreen').classList.add('visible');
-  $('#logoutBtn').classList.add('hidden');
-  await startGoogleLogin();
+  window.location.reload();
 }
 $('#logoutBtn').onclick=()=>signOutWorkspace();
 document.body.dataset.theme=state.theme;
