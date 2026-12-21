@@ -26,11 +26,17 @@ function updateTask(payload) {
   var assignee=actor.IS_ADMIN?btosText_(payload.assignedTo,80):String(task.ASSIGNED_TO||actor.EMPLOYEE_ID);
   if(assignee){var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);if(!employee||String(employee.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Task assignee must be active.');}
   var projectId=btosText_(payload.projectId,80);
-  if(projectId&&!btosFindById_('PROJECTS','PROJECT_ID',projectId))throw new Error('Selected project does not exist.');
+  if(projectId) {
+    var selectedProject=btosFindById_('PROJECTS','PROJECT_ID',projectId);
+    if(!selectedProject) throw new Error('Selected project does not exist.');
+    if(!actor.IS_ADMIN&&projectId!==String(task.PROJECT_ID||'')&&String(selectedProject.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You can only link tasks to your own projects.');
+  }
+  var departmentId=actor.IS_ADMIN?btosText_(payload.departmentId,80):String(task.DEPARTMENT_ID||'');
+  if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
   task.TITLE=title;
   task.DESCRIPTION=btosText_(payload.description,3000);
   task.ASSIGNED_TO=assignee;
-  task.DEPARTMENT_ID=actor.IS_ADMIN?btosText_(payload.departmentId,80):task.DEPARTMENT_ID;
+  task.DEPARTMENT_ID=departmentId;
   task.PROJECT_ID=projectId;
   task.PRIORITY=btosEnum_(payload.priority,['LOW','MEDIUM','HIGH','URGENT'],'task priority');
   task.STATUS=btosEnum_(payload.status,['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status');
