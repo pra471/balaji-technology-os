@@ -9,7 +9,7 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 
-function setupDatabase() {
+function setupDatabase_() {
   var properties=PropertiesService.getScriptProperties();
   var existingId=properties.getProperty(BTOS.DB_PROPERTY);
   if(existingId) {
@@ -38,8 +38,8 @@ function setupDatabase() {
   return {created:true,databaseId:database.getId(),url:database.getUrl()};
 }
 
-function initializeBtosSystem() {
-  var foundation=initializeBtosFoundation();
+function initializeBtosSystem_() {
+  var foundation=initializeBtosFoundation_();
   var seeds=btosSeedSystem();
   var roleDefaults=seedBtosRoleDefaults();
   return {success:true,foundation:foundation,seeds:seeds,roleDefaults:roleDefaults};
@@ -58,7 +58,7 @@ function runBtosDiagnostics() {
   return {success:Object.keys(checks).every(function(k){return checks[k];}),checks:checks,version:BTOS.VERSION};
 }
 
-function testCurrentUserIdentity() {
+function testCurrentUserIdentity_() {
   var active='';
   try { active=Session.getActiveUser().getEmail()||''; } catch(error) {}
   var effective='';
