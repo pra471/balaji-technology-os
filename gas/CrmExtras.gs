@@ -15,7 +15,7 @@ function updateLead(payload) {
   lead.SOURCE=btosText_(payload.source,100);
   lead.ASSIGNED_TO=assigned;
   lead.STATUS=btosEnum_(payload.status,['NEW','CONTACTED','QUALIFIED','PROPOSAL','WON','LOST'],'lead status');
-  lead.FOLLOW_UP_DATE=btosText_(payload.followUpDate,20);
+  lead.FOLLOW_UP_DATE=btosIsoDate_(payload.followUpDate,'lead follow-up date',false);
   btosUpdateRecord_('LEADS','LEAD_ID',id,lead);
   btosAudit_(actor.EMAIL,'UPDATE','LEADS',id,'Lead updated: '+company);
   return {success:true,leadId:id};
