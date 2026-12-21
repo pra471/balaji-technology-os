@@ -1,9 +1,9 @@
 name: BTOS checks
 on:
   push:
-    branches: [main, 'build/**']
+    branches: [main, 'build/**', 'feat/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'build/**']
   workflow_dispatch:
 permissions:
   contents: read

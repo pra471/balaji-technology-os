@@ -2,6 +2,16 @@
  * BALAJI TECHNOLOGY OS — Apps Script entry points.
  * Existing 26-sheet schema retained; setupDatabase_() is safe to rerun from the editor.
  */
+function btosRpc(sessionToken,methodName,args){
+ var email=btosResolveSessionEmail_(sessionToken);
+ var handlers={'btosSeedSystem':btosSeedSystem,'addRoomMember':addRoomMember,'addTaskComment':addTaskComment,'approveExpense':approveExpense,'checkIn':checkIn,'checkOut':checkOut,'createRoomMeeting':createRoomMeeting,'getAccountsData':getAccountsData,'getAnalyticsData':getAnalyticsData,'getAnnouncements':getAnnouncements,'getBtosBootstrap':getBtosBootstrap,'getBtosDriveFolderStatus':getBtosDriveFolderStatus,'getDashboardData':getDashboardData,'getEmployeeManagementData':getEmployeeManagementData,'getLeads':getLeads,'getMyAttendance':getMyAttendance,'getMyDailyReports':getMyDailyReports,'getMyNotificationsWithCount':getMyNotificationsWithCount,'getRolePermissionData':getRolePermissionData,'getRoomMembers':getRoomMembers,'getRoomMessagesDetailed':getRoomMessagesDetailed,'getRooms':getRooms,'initializeBtosDriveFolders':initializeBtosDriveFolders,'listCallLogs':listCallLogs,'listDepartmentEmployeesForTaskAssignment':listDepartmentEmployeesForTaskAssignment,'listEmployeesForAssignment':listEmployeesForAssignment,'listLeaveRequests':listLeaveRequests,'listMeetingNotes':listMeetingNotes,'listProjects':listProjects,'listRecordings':listRecordings,'listRoomMeetings':listRoomMeetings,'listTaskComments':listTaskComments,'listTasks':listTasks,'logCall':logCall,'markNotificationRead':markNotificationRead,'postRoomMessage':postRoomMessage,'publishAnnouncement':publishAnnouncement,'recordPayment':recordPayment,'removeRoomMember':removeRoomMember,'requestLeave':requestLeave,'reviewLeave':reviewLeave,'reviewRecording':reviewRecording,'runBtosDiagnostics':runBtosDiagnostics,'saveDepartment':saveDepartment,'saveEmployee':saveEmployee,'saveExpense':saveExpense,'saveInvoice':saveInvoice,'saveLead':saveLead,'saveMeetingNotes':saveMeetingNotes,'saveProject':saveProject,'saveRole':saveRole,'saveRoom':saveRoom,'saveTask':saveTask,'seedBtosRoleDefaults':seedBtosRoleDefaults,'setEmployeeStatus':setEmployeeStatus,'setRolePermission':setRolePermission,'submitDailyReport':submitDailyReport,'updateLead':updateLead,'updateLeadStatus':updateLeadStatus,'updateProject':updateProject,'updateProjectStatus':updateProjectStatus,'updateTask':updateTask,'updateTaskStatus':updateTaskStatus,'uploadCallRecording':uploadCallRecording,'uploadRoomAttachment':uploadRoomAttachment};
+ methodName=String(methodName||'');
+ if(!Object.prototype.hasOwnProperty.call(handlers,methodName)||typeof handlers[methodName]!=='function')throw new Error('This operation is not available.');
+ if(args===undefined||args===null)args=[];
+ if(!Array.isArray(args)||args.length>12)throw new Error('Invalid operation arguments.');
+ var previous=BTOS_REQUEST_CONTEXT_;BTOS_REQUEST_CONTEXT_={email:email,authType:'EMAIL_OTP'};
+ try{return handlers[methodName].apply(null,args);}finally{BTOS_REQUEST_CONTEXT_=previous||null;}
+}
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle(BTOS.APP_NAME)
