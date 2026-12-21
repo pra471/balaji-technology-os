@@ -103,7 +103,9 @@ function saveEmployee(payload) {
   var input = btosValidateEmployeeInput_(payload);
   var departments = btosRows_('DEPARTMENTS'), roles = btosRows_('ROLES');
   if (!departments.some(function(d) { return String(d.DEPARTMENT_ID) === input.departmentId && String(d.STATUS).toUpperCase() === 'ACTIVE'; })) throw new Error('Select an active department.');
-  if (!roles.some(function(r) { return String(r.ROLE_ID) === input.roleId && String(r.STATUS).toUpperCase() === 'ACTIVE'; })) throw new Error('Select an active role.');
+  var selectedRole=roles.filter(function(r) { return String(r.ROLE_ID) === input.roleId && String(r.STATUS).toUpperCase() === 'ACTIVE'; })[0];
+  if (!selectedRole) throw new Error('Select an active role.');
+  if (String(selectedRole.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('The Super Administrator role is reserved for the configured company administrator.');
   return btosWithLock_(function() {
     btosEnsureEmployeePhotoColumn_();
     var all = btosRows_('EMPLOYEES');
@@ -187,6 +189,7 @@ function saveRoom(payload) {
   var departmentId=btosText_(payload && payload.departmentId,80);
   if (!name) throw new Error('Room name is required.');
   if (access==='DEPARTMENT' && !departmentId) throw new Error('Department is required for a department room.');
+  if (access==='DEPARTMENT' && !btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Select an active department.');
   btosEnsureRoomDepartmentColumn_();
   var id=btosId_('ROOM');
   btosAppend_('ROOMS',{ROOM_ID:id,ROOM_NAME:name,DESCRIPTION:description,ACCESS_TYPE:access,STATUS:'ACTIVE',CREATED_AT:new Date(),CREATED_BY:actor,DEPARTMENT_ID:access==='DEPARTMENT'?departmentId:''});
@@ -349,23 +352,27 @@ function getMyAttendance() {
 }
 function checkIn() {
   var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
-  var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;});
-  if(duplicate) throw new Error('You already have an open attendance session today.');
-  var id=btosId_('ATT');
-  btosAppend_('ATTENDANCE',{ATTENDANCE_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,CHECK_IN:new Date(),CHECK_OUT:'',WORK_DURATION:'',STATUS:'PRESENT',DATE:today});
-  btosAudit_(employee.EMAIL,'CHECK_IN','ATTENDANCE',id,'Attendance check-in recorded.');
-  return {success:true,attendanceId:id};
+  return btosWithLock_(function(){
+    var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;});
+    if(duplicate) throw new Error('You already have an open attendance session today.');
+    var id=btosId_('ATT');
+    btosAppend_('ATTENDANCE',{ATTENDANCE_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,CHECK_IN:new Date(),CHECK_OUT:'',WORK_DURATION:'',STATUS:'PRESENT',DATE:today});
+    btosAudit_(employee.EMAIL,'CHECK_IN','ATTENDANCE',id,'Attendance check-in recorded.');
+    return {success:true,attendanceId:id};
+  });
 }
 function checkOut() {
   var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
-  var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;}).pop();
-  if(!record) throw new Error('No open attendance session was found.');
-  record.CHECK_OUT=new Date();
-  var start=new Date(record.CHECK_IN), hours=Math.max(0,(record.CHECK_OUT-start)/3600000);
-  record.WORK_DURATION=Math.round(hours*100)/100;
-  btosUpdateRecord_('ATTENDANCE','ATTENDANCE_ID',record.ATTENDANCE_ID,record);
-  btosAudit_(employee.EMAIL,'CHECK_OUT','ATTENDANCE',record.ATTENDANCE_ID,'Attendance check-out recorded.');
-  return {success:true,workDuration:record.WORK_DURATION};
+  return btosWithLock_(function(){
+    var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;}).pop();
+    if(!record) throw new Error('No open attendance session was found.');
+    record.CHECK_OUT=new Date();
+    var start=new Date(record.CHECK_IN), hours=Math.max(0,(record.CHECK_OUT-start)/3600000);
+    record.WORK_DURATION=Math.round(hours*100)/100;
+    btosUpdateRecord_('ATTENDANCE','ATTENDANCE_ID',record.ATTENDANCE_ID,record);
+    btosAudit_(employee.EMAIL,'CHECK_OUT','ATTENDANCE',record.ATTENDANCE_ID,'Attendance check-out recorded.');
+    return {success:true,workDuration:record.WORK_DURATION};
+  });
 }
 function submitDailyReport(payload) {
   var employee=btosCurrentEmployee_(), id=btosId_('REPORT');
@@ -407,13 +414,18 @@ function recordPayment(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), invoice=btosFindById_('INVOICES','INVOICE_ID',payload.invoiceId);
   if(!invoice) throw new Error('Invoice not found.');
   var amount=btosMoney_(payload.amount,'payment amount'); if(amount<=0) throw new Error('Payment amount must be greater than zero.');
-  var id=btosId_('PAY');
-  btosAppend_('PAYMENTS',{PAYMENT_ID:id,INVOICE_ID:payload.invoiceId,AMOUNT:amount,PAYMENT_DATE:btosText_(payload.paymentDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),PAYMENT_METHOD:btosText_(payload.paymentMethod,50),REFERENCE:btosText_(payload.reference,150),STATUS:'RECORDED'});
-  var paid=btosRows_('PAYMENTS').filter(function(r){return String(r.INVOICE_ID)===String(payload.invoiceId);}).reduce(function(sum,r){return sum+Number(r.AMOUNT||0);},0);
-  invoice.STATUS=paid>=Number(invoice.TOTAL_AMOUNT)?'PAID':'PARTIAL';
-  btosUpdateRecord_('INVOICES','INVOICE_ID',payload.invoiceId,invoice);
-  btosAudit_(actor.EMAIL,'CREATE','PAYMENTS',id,'Payment recorded against invoice '+payload.invoiceId);
-  return {success:true,paymentId:id,invoiceStatus:invoice.STATUS};
+  return btosWithLock_(function(){
+    var paidBefore=btosRows_('PAYMENTS').filter(function(r){return String(r.INVOICE_ID)===String(payload.invoiceId);}).reduce(function(sum,r){return sum+Number(r.AMOUNT||0);},0);
+    var total=Number(invoice.TOTAL_AMOUNT||0);
+    if(paidBefore+amount>total+0.001) throw new Error('Payment exceeds the invoice’s remaining balance.');
+    var id=btosId_('PAY');
+    btosAppend_('PAYMENTS',{PAYMENT_ID:id,INVOICE_ID:payload.invoiceId,AMOUNT:amount,PAYMENT_DATE:btosText_(payload.paymentDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),PAYMENT_METHOD:btosText_(payload.paymentMethod,50),REFERENCE:btosText_(payload.reference,150),STATUS:'RECORDED'});
+    var paid=paidBefore+amount;
+    invoice.STATUS=paid>=total-0.001?'PAID':(paid>0?'PARTIAL':'UNPAID');
+    btosUpdateRecord_('INVOICES','INVOICE_ID',payload.invoiceId,invoice);
+    btosAudit_(actor.EMAIL,'CREATE','PAYMENTS',id,'Payment recorded against invoice '+payload.invoiceId);
+    return {success:true,paymentId:id,invoiceStatus:invoice.STATUS,remainingBalance:Math.max(0,Math.round((total-paid)*100)/100)};
+  });
 }
 function saveExpense(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), amount=btosMoney_(payload.amount,'expense amount');
