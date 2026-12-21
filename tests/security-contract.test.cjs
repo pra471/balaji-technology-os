@@ -55,3 +55,10 @@ test('dashboard and employee self-service endpoints check module permissions', (
   assert.match(modules,/function requestLeave\(payload\)[\s\S]*?btosRequire_\('LEAVE','CREATE'\)/);
   assert.match(modules,/function getAnnouncements\(\)[\s\S]*?btosRequire_\('ANNOUNCEMENTS','VIEW'\)/);
 });
+
+
+test('administrator-only modules are hard-denied by role permission evaluation', () => {
+  const source=read('Security.gs');
+  assert.match(source,/var adminOnly = \['EMPLOYEES','ANALYTICS','SETTINGS'\]/);
+  assert.match(source,/adminOnly\.indexOf\(String\(moduleName \|\| ''\)\.toUpperCase\(\)\) >= 0\) return false/);
+});
