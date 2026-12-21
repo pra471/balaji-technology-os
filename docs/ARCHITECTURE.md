@@ -32,6 +32,7 @@ An Apps Script web app executing as its owner may not expose the active email fo
 ## Data integrity
 - Existing data is not deleted by initialization.
 - Database setup checks `BTOS_DATABASE_ID` before creating a spreadsheet.
+- Initialization verifies all 26 required sheets and their original required headers. It preserves existing rows and appends only optional application columns.
 - Payment allocation and attendance session creation/closure use a script lock for multi-step integrity; other sheet mutations rely on Apps Script execution semantics and still require production concurrency testing.
 - Dates use Asia/Kolkata for application display and reporting.
 - Audit records are written after successful mutations.
