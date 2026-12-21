@@ -5,7 +5,8 @@
 var BTOS_AUTH_CONFIG_ = {
   OTP_TTL_SECONDS: 300, SESSION_TTL_SECONDS: 21600, MAX_OTP_ATTEMPTS: 5,
   EMAIL_REQUEST_LIMIT: 3, EMAIL_WINDOW_SECONDS: 900,
-  GLOBAL_REQUEST_LIMIT: 20, GLOBAL_WINDOW_SECONDS: 900
+  GLOBAL_REQUEST_LIMIT: 20, GLOBAL_WINDOW_SECONDS: 900,
+  UNKNOWN_GLOBAL_REQUEST_LIMIT: 60, UNKNOWN_GLOBAL_WINDOW_SECONDS: 900
 };
 function btosAuthCache_(){return CacheService.getScriptCache();}
 function btosAuthUuid_(){return String(Utilities.getUuid()).replace(/-/g,'').toLowerCase();}
@@ -31,6 +32,12 @@ function btosAuthRateAllowed_(email){
     return btosAuthIncrementWindow_(cache,'BTOS_OTP_GLOBAL_RATE',BTOS_AUTH_CONFIG_.GLOBAL_REQUEST_LIMIT,BTOS_AUTH_CONFIG_.GLOBAL_WINDOW_SECONDS,now);
   }finally{lock.releaseLock();}
 }
+function btosAuthUnknownRateAllowed_(){
+  var lock=LockService.getScriptLock();lock.waitLock(5000);
+  try{
+    return btosAuthIncrementWindow_(btosAuthCache_(),'BTOS_OTP_UNKNOWN_GLOBAL_RATE',BTOS_AUTH_CONFIG_.UNKNOWN_GLOBAL_REQUEST_LIMIT,BTOS_AUTH_CONFIG_.UNKNOWN_GLOBAL_WINDOW_SECONDS,Date.now());
+  }finally{lock.releaseLock();}
+}
 function btosAuthEmailIsEligible_(email){
   var normalized=String(email||'').trim().toLowerCase();
   if(normalized&&normalized===btosAdminEmail_())return true;
@@ -46,7 +53,11 @@ function btosAuthGenericResponse_(id){
 }
 function requestBtosLoginCode(email){
   var normalized=btosEmail_(email),id=btosAuthUuid_();
-  if(!btosAuthRateAllowed_(normalized)||!btosAuthEmailIsEligible_(normalized))return btosAuthGenericResponse_(id);
+  if(!btosAuthEmailIsEligible_(normalized)){
+    btosAuthUnknownRateAllowed_();
+    return btosAuthGenericResponse_(id);
+  }
+  if(!btosAuthRateAllowed_(normalized))return btosAuthGenericResponse_(id);
   var code=String(parseInt(btosAuthUuid_().slice(0,8),16)%1000000).padStart(6,'0');
   var challenge={email:normalized,codeHash:btosAuthHash_(id+':'+code),attempts:0,expiresAt:Date.now()+BTOS_AUTH_CONFIG_.OTP_TTL_SECONDS*1000};
   var cache=btosAuthCache_(),current='BTOS_OTP_CURRENT_'+btosAuthHash_(normalized),lock=LockService.getScriptLock();
