@@ -85,33 +85,31 @@ test('administrator-only modules are hard-denied by role permission evaluation',
 test('all frontend RPC calls are present in the authenticated server allowlist',()=>{
   const html=read('Index.html');
   const auth=read('Auth.gs');
-  const uiCalls=Array.from(html.matchAll(/\\bload\\(\\s*['"]([A-Za-z_$][\\w$]*)['"]/g),match=>match[1]);
-  const allowlist=auth.match(/var methods = \\{([\\s\\S]*?)\\n  \\};/);
+  const uiCalls=Array.from(html.matchAll(/\bload\(\s*['"]([A-Za-z_$][\w$]*)['"]/g),match=>match[1]);
+  const allowlist=auth.match(/var methods = \{([\s\S]*?)\n  \};/);
   assert.ok(allowlist,'Authenticated RPC allowlist must exist.');
-  const allowed=new Set(Array.from(allowlist[1].matchAll(/^\\s*([A-Za-z_$][\\w$]*)\\s*:/gm),match=>match[1]));
+  const allowed=new Set(Array.from(allowlist[1].matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gm),match=>match[1]));
   const missing=[...new Set(uiCalls)].filter(name=>!allowed.has(name));
   assert.deepEqual(missing,[]);
 });
 test('browser only invokes business methods through btosApi',()=>{
   const html=read('Index.html');
-  assert.match(html,/\\.btosApi\\(state\\.sessionToken,name,args\\)/);
-  assert.doesNotMatch(html,/google\\.script\\.run[^;]{0,160}\\[[a-zA-Z_$][\\w$]*\\]\\(/);
+  assert.match(html, /\.btosApi\(state\.sessionToken,name,args\)/);
+  assert.doesNotMatch(html,/google\.script\.run[^;]{0,160}\[[a-zA-Z_$][\w$]*\]\(/);
 });
-
-
 test('Google Identity Services is initialized once and retries get a fresh page nonce',()=>{
   const html=read('Index.html');
-  assert.equal((html.match(/google\\.accounts\\.id\\.initialize\\(/g)||[]).length,1);
-  assert.match(html,/async function expireWorkspaceSession\\(\\)[\\s\\S]*?window\\.location\\.reload\\(\\)/);
-  assert.match(html,/window\\.location\\.reload\\(\\)/);
+  assert.equal((html.match(/google\.accounts\.id\.initialize\(/g)||[]).length,1);
+  assert.match(html,/async function expireWorkspaceSession\(\)[\s\S]*?window\.location\.reload\(\)/);
+  assert.match(html,/window\.location\.reload\(\)/);
 });
 test('non-admin workspace boot hides settings using the multi-element selector',()=>{
   const html=read('Index.html');
-  assert.match(html,/if\\(!state\\.bootstrap\\.user\\.isAdmin\\)\\$\\$\\('\\[data-page="settings"\\]'\\)\\.forEach/);
+  assert.match(html,/if\(!state\.bootstrap\.user\.isAdmin\)\$\$\('\[data-page="settings"\]'\)\.forEach/);
 });
 test('direct browser RPC calls are limited to authentication endpoints',()=>{
   const html=read('Index.html');
-  const directCalls=Array.from(html.matchAll(/directCall\\(\\s*['"]([A-Za-z_$][\\w$]*)['"]/g),match=>match[1]);
+  const directCalls=Array.from(html.matchAll(/directCall\(\s*['"]([A-Za-z_$][\w$]*)['"]/g),match=>match[1]);
   const allowed=new Set(['getBtosLoginConfig','btosSignInWithGoogle','btosSignOut']);
   assert.ok(directCalls.length>0);
   assert.deepEqual([...new Set(directCalls)].filter(name=>!allowed.has(name)),[]);
