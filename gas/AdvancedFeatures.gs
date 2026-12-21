@@ -92,7 +92,9 @@ function listMeetingNotes(meetingId) {
   return btosRows_('MEETING_NOTES').filter(function(n){return String(n.MEETING_ID)===String(meetingId);}).map(btosSafeRecord_);
 }
 function uploadRoomAttachment(payload) {
-  var employee=btosRequire_('ROOMS','CREATE'), roomId=btosText_(payload.roomId,80);
+  var employee=btosRequire_('ROOMS','CREATE');
+  if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission is required to upload attachments.');
+  var roomId=btosText_(payload.roomId,80);
   if(!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
   var folderId=PropertiesService.getScriptProperties().getProperty('BTOS_ROOM_FILES_FOLDER_ID');
   if(!folderId) throw new Error('Room files folder is not configured. Set BTOS_ROOM_FILES_FOLDER_ID in Script Properties.');
