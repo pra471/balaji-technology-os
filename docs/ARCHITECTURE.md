@@ -11,7 +11,9 @@
 - `gas/Config.gs`: canonical schema, constants and module catalogue.
 - `gas/Domain.gs`: pure validation and calculation helpers.
 - `gas/Database.gs`: spreadsheet repository and lock helpers.
-- `gas/Security.gs`: verified identity, active employee lookup, role permissions and admin gates.
+- `gas/Security.gs`: request-scoped authenticated identity, active employee lookup, role permissions and admin gates.
+- `gas/Auth.gs`: email-code issuance, verification, throttling and short-lived server sessions.
+- `btosRpc` in `gas/Code.js`: authenticated allowlisted RPC boundary for the browser.
 - `gas/Audit.gs`: audit trail.
 - `gas/Modules.gs`: module service functions.
 - `gas/Index.html`: responsive UI and Apps Script client bridge.
@@ -24,11 +26,11 @@
 - Private rooms require membership checks on reads and writes; room media, messages and meeting actions require room-view entitlement.
 - Ordinary employees can access their own tasks; Department Managers with `TASKS.ASSIGN` can access and assign tasks only inside their department.
 - Company-wide financial and analytics data are administrator-only by default.
-- Identity lookup fails closed when Apps Script cannot verify the active Google email.
-- The initial web deployment remains `USER_DEPLOYING` + `MYSELF`. Do not loosen this until identity verification has been tested with the actual employee account types.
-
-## Important identity limitation
-An Apps Script web app executing as its owner may not expose the active email for every consumer Gmail visitor. Employee access is therefore not considered production-ready until a separate test deployment confirms that the intended employee Google accounts produce a trustworthy `Session.getActiveUser().getEmail()`. Never substitute `Session.getEffectiveUser()` as visitor identity.
+- The browser does not send an actor email, employee ID or role. Module calls use a server-issued session token and explicit RPC allowlist.
+- The web app executes as the deployer and permits signed-in Google accounts (`ANYONE`), not anonymous visitors.
+- Employee identity is established by a one-time code sent to the registered active email. This is mailbox verification, not Google OIDC SSO.
+- Session identity is scoped to one RPC call and cleared in `finally`; existing module authorization checks remain enforced.
+- Never substitute `Session.getEffectiveUser()` as visitor identity. Cache entries can be evicted early and require a new sign-in.
 
 ## Data integrity
 - Existing data is not deleted by initialization.

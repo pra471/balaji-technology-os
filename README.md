@@ -4,12 +4,12 @@ A modular internal operations platform for Balaji Technologies, built on Google 
 
 ## Status
 
-Feature-complete source candidate on `build/full-platform`; the latest GitHub Actions validation passed 68/68 tests. This is repository-level verification only. No repository commit has been pushed to Apps Script; the existing Apps Script project and deployment remain untouched until source reconciliation and a separately approved clasp release.
+Platform baseline plus a proposed employee email-code authentication layer on `feat/employee-email-otp-auth`. The authentication candidate must pass CI and Apps Script test-deployment checks before employee use. This branch has not been pushed to Apps Script.
 
 ## Principles
 
 - Owner-controlled administration and server-side authorization.
-- Fail-closed identity checks; never trust client-supplied employee IDs or roles.
+- Fail-closed, server-issued email-code sessions; never trust client-supplied employee IDs, emails or roles.
 - Google Sheets remains the initial data store, using the existing 26-sheet schema.
 - Google Drive is used for files and call recordings; Google Meet is used for meetings.
 - Warm cinematic glass design: charcoal, warm taupe, muted mauve and ivory; no blue/purple palette.

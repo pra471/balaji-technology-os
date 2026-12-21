@@ -20,3 +20,23 @@ test('per-email throttle caps delivery at three',()=>{const f=fixture();for(let 
 test('deactivated employee cannot verify an issued code',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),v=getCode(f);f.employees[0].STATUS='INACTIVE';assert.throws(()=>f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',v),/invalid or expired/i);});
 test('RPC requires session, scopes identity to call and blocks unlisted methods',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),s=f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',getCode(f));assert.equal(f.c.btosRpc(s.token,'getBtosBootstrap',[]).authenticatedEmail,'employee@example.com');assert.equal(f.c.btosActiveEmail_(),'admin@balajitechnologies.in');assert.throws(()=>f.c.btosRpc(s.token,'requestBtosLoginCode',['employee@example.com']),/operation is not available/i);assert.throws(()=>f.c.btosRpc('bad','getBtosBootstrap',[]),/session is invalid or expired/i);});
 test('logout revokes session',()=>{const f=fixture(),ch=f.c.requestBtosLoginCode('employee@example.com'),s=f.c.verifyBtosLoginCode(ch.challengeId,'employee@example.com',getCode(f));f.c.logoutBtosSession(s.token);assert.throws(()=>f.c.btosResolveSessionEmail_(s.token),/invalid or expired/i);});
+
+test('global throttle caps eligible account deliveries at twenty in a window',()=>{
+ const f=fixture();
+ f.c.btosAuthEmailIsEligible_=()=>true;
+ for(let i=0;i<25;i++) f.c.requestBtosLoginCode('staff'+i+'@example.com');
+ assert.equal(f.sent.length,20);
+});
+test('expired challenge cannot be exchanged for a session',()=>{
+ const f=fixture(),challenge=f.c.requestBtosLoginCode('employee@example.com');
+ const key='BTOS_OTP_CHALLENGE_'+challenge.challengeId;
+ const record=JSON.parse(f.cache.get(key));record.expiresAt=Date.now()-1;f.cache.put(key,JSON.stringify(record));
+ assert.throws(()=>f.c.verifyBtosLoginCode(challenge.challengeId,'employee@example.com','123456'),/invalid or expired/i);
+});
+test('expired session cannot resolve to an identity',()=>{
+ const f=fixture(),challenge=f.c.requestBtosLoginCode('employee@example.com');
+ const session=f.c.verifyBtosLoginCode(challenge.challengeId,'employee@example.com',getCode(f));
+ const key='BTOS_SESSION_'+f.c.btosAuthHash_(session.token);
+ f.cache.put(key,JSON.stringify({email:'employee@example.com',expiresAt:Date.now()-1}));
+ assert.throws(()=>f.c.btosResolveSessionEmail_(session.token),/invalid or expired/i);
+});
