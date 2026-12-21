@@ -219,9 +219,7 @@ function saveRoom(payload) {
   btosEnsureRoomDepartmentColumn_();
   var id=btosId_('ROOM');
   btosAppend_('ROOMS',{ROOM_ID:id,ROOM_NAME:name,DESCRIPTION:description,ACCESS_TYPE:access,STATUS:'ACTIVE',CREATED_AT:new Date(),CREATED_BY:actor,DEPARTMENT_ID:access==='DEPARTMENT'?departmentId:''});
-  if (access==='DEPARTMENT') {
-    btosRows_('EMPLOYEES').filter(function(e){return String(e.DEPARTMENT_ID)===departmentId&&String(e.STATUS).toUpperCase()==='ACTIVE';}).forEach(function(e){btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:id,EMPLOYEE_ID:e.EMPLOYEE_ID,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});});
-  }
+  // Department room access is derived from DEPARTMENT_ID; no per-user membership rows are needed.
   btosAudit_(actor,'CREATE','ROOMS',id,'Room created: '+name);
   return {success:true,roomId:id};
 }
