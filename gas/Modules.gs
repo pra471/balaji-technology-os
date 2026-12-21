@@ -198,7 +198,7 @@ function setRolePermission(roleId,permissionId,granted) {
 /* PRIVATE DEPARTMENT ROOMS */
 function getRooms() {
   var employee=btosRequire_('ROOMS','VIEW'), all=btosRows_('ROOMS');
-  if (employee.IS_ADMIN) return all.map(btosSafeRecord_);
+  if (employee.IS_ADMIN) return all.filter(function(room){return String(room.STATUS).toUpperCase()==='ACTIVE';}).map(btosSafeRecord_);
   var memberships=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
   var ids=memberships.map(function(m){return String(m.ROOM_ID);});
   return all.filter(function(room){
@@ -239,9 +239,9 @@ function addRoomMember(roomId,employeeId) {
   return {success:true};
 }
 function btosCanAccessRoom_(employee,roomId) {
-  if (employee.IS_ADMIN) return true;
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
+  if (employee.IS_ADMIN) return true;
   var type=String(room.ACCESS_TYPE).toUpperCase();
   if(type==='COMPANY') return true;
   if(type==='DEPARTMENT') return !!employee.DEPARTMENT_ID&&String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);
@@ -265,9 +265,15 @@ function createRoomMeeting(payload) {
   var actor=btosCurrentEmployee_(), roomId=btosText_(payload && payload.roomId,80);
   if (!btosCanAccessRoom_(actor,roomId) || !btosHasPermission_(actor,'ROOMS','CREATE')) throw new Error('Room access required.');
   var title=btosText_(payload.title,150), link=btosText_(payload.meetLink,500);
-  if (!title || !/^https:\/\/meet\.google\.com\//i.test(link)) throw new Error('Provide a valid Google Meet link.');
+  if (!title || !/^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}(?:[?#].*)?$/i.test(link)) throw new Error('Provide a valid Google Meet link in the form meet.google.com/xxx-xxxx-xxx.');
+  var startText=btosText_(payload.startTime,40), endText=btosText_(payload.endTime,40);
+  if (!!startText !== !!endText) throw new Error('Provide both a meeting start and end time.');
+  if (startText) {
+    var startDate=new Date(startText), endDate=new Date(endText);
+    if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime()) || endDate.getTime()<=startDate.getTime()) throw new Error('Meeting end time must be later than a valid start time.');
+  }
   var id=btosId_('MEET');
-  btosAppend_('MEETINGS',{MEETING_ID:id,ROOM_ID:roomId,TITLE:title,AGENDA:btosText_(payload.agenda,2000),MEET_LINK:link,START_TIME:payload.startTime || '',END_TIME:payload.endTime || '',CREATED_BY:actor.EMAIL,STATUS:'SCHEDULED'});
+  btosAppend_('MEETINGS',{MEETING_ID:id,ROOM_ID:roomId,TITLE:title,AGENDA:btosText_(payload.agenda,2000),MEET_LINK:link,START_TIME:startText,END_TIME:endText,CREATED_BY:actor.EMAIL,STATUS:'SCHEDULED'});
   btosAudit_(actor.EMAIL,'CREATE','MEETINGS',id,'Meeting created: '+title);
   return {success:true,meetingId:id};
 }
