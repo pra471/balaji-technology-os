@@ -201,6 +201,23 @@ function btosRevokeRoomFileAccessForRole_(roleId) {
   }).forEach(function(e){btosRevokeRoomFileAccessForEmail_(e.EMAIL);});
 }
 
+/** Revokes direct Drive access to an employee's own call recordings. */
+function btosRevokeCallRecordingAccessForEmail_(email) {
+  var address=String(email||'').trim().toLowerCase();
+  if(!address) return;
+  var ids=btosRows_('RECORDINGS').filter(function(r){return !!r.DRIVE_FILE_ID;}).map(function(r){return String(r.DRIVE_FILE_ID);});
+  ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
+    try { DriveApp.getFileById(id).removeViewer(address); }
+    catch(error) { Logger.log('Recording access revocation skipped for '+address+': '+error.message); }
+  });
+}
+
+function btosRevokeCallRecordingAccessForRole_(roleId) {
+  btosRows_('EMPLOYEES').filter(function(e){
+    return String(e.ROLE_ID)===String(roleId);
+  }).forEach(function(e){btosRevokeCallRecordingAccessForEmail_(e.EMAIL);});
+}
+
 
 /** Creates restricted-by-default company Drive folders once; no public sharing is enabled. */
 function initializeBtosDriveFolders() {
