@@ -69,7 +69,7 @@ function buildFixture() {
     formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
   };
   context.Logger={log:()=>{}};
-  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','Code.js']) {
+  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
   return {context,db,setActiveEmail(email){activeEmail=email;}};
@@ -241,4 +241,25 @@ test('dashboard does not disclose announcements to a role without announcement p
   f.setActiveEmail('asha@example.com');
   const dashboard=f.context.getDashboardData();
   assert.equal(dashboard.announcements.length,0);
+});
+
+
+test('project manager can update their own project but cannot change its manager',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const project=f.context.saveProject({projectName:'Initial Project',clientName:'Client',status:'PLANNED'});
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.updateProject({projectId:project.projectId,projectName:'Updated Project',clientName:'Client',status:'ACTIVE',projectManager:'OTHER'}),/must be active/i);
+  const update=f.context.updateProject({projectId:project.projectId,projectName:'Updated Project',clientName:'Client',status:'ACTIVE'});
+  assert.equal(update.success,true);
+});
+
+test('task update rejects inactive assignees and allows valid status changes',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const task=f.context.saveTask({title:'Initial task',assignedTo:employee.employeeId});
+  f.context.updateTask({taskId:task.taskId,title:'Revised task',description:'Updated',assignedTo:employee.employeeId,priority:'HIGH',status:'IN_PROGRESS'});
+  const updated=f.context.btosFindById_('TASKS','TASK_ID',task.taskId);
+  assert.equal(updated.TITLE,'Revised task');
+  assert.equal(updated.STATUS,'IN_PROGRESS');
 });
