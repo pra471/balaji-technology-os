@@ -1,0 +1,181 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const gas = path.join(__dirname, '..', 'gas');
+
+function buildFixture() {
+  let activeEmail = 'admin@balajitechnologies.in';
+  let uid = 0;
+  const properties = new Map([
+    ['BTOS_DATABASE_ID', 'mock-database'],
+    ['BTOS_ADMIN_EMAIL', 'admin@balajitechnologies.in']
+  ]);
+
+  class MockRange {
+    constructor(sheet, row, col, numRows=1, numCols=1) {
+      this.sheet=sheet; this.row=row; this.col=col; this.numRows=numRows; this.numCols=numCols;
+    }
+    getValues() {
+      const out=[];
+      for(let r=0;r<this.numRows;r++) {
+        const row=[];
+        for(let c=0;c<this.numCols;c++) row.push(this.sheet.rows[this.row-1+r]?.[this.col-1+c] ?? '');
+        out.push(row);
+      }
+      return out;
+    }
+    getDisplayValues() { return this.getValues().map(row=>row.map(v=>v instanceof Date?v.toISOString():String(v??''))); }
+    setValues(values) { values.forEach((row,r)=>row.forEach((value,c)=>this.sheet.setCell(this.row-1+r,this.col-1+c,value))); return this; }
+    setValue(value) { this.sheet.setCell(this.row-1,this.col-1,value); return this; }
+    setBackground(){return this;} setFontColor(){return this;} setFontWeight(){return this;}
+    setWrap(){return this;} setFrozenRows(){return this;} setRowHeight(){return this;}
+    setTabColor(){return this;} setColumnWidth(){return this;}
+  }
+  class MockSheet {
+    constructor(name, headers) { this.name=name; this.rows=[headers.slice()]; }
+    getName(){return this.name;}
+    getLastRow(){return this.rows.length;}
+    getLastColumn(){return Math.max(0,...this.rows.map(r=>r.length));}
+    setCell(r,c,v){while(this.rows.length<=r)this.rows.push([]);while(this.rows[r].length<=c)this.rows[r].push('');this.rows[r][c]=v;}
+    getRange(row,col,numRows=1,numCols=1){return new MockRange(this,row,col,numRows,numCols);}
+    getDataRange(){return new MockRange(this,1,1,Math.max(1,this.getLastRow()),Math.max(1,this.getLastColumn()));}
+    appendRow(values){const row=Array(this.getLastColumn()).fill('');values.forEach((v,i)=>row[i]=v);this.rows.push(row);return this;}
+  }
+
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(gas,'Config.gs'),'utf8'),context);
+  const db = {
+    name:'BTOS_COMPANY_DATABASE',
+    sheets:Object.keys(context.BTOS.SCHEMAS).map(name=>new MockSheet(name,context.BTOS.SCHEMAS[name])),
+    getName(){return this.name;},
+    getSheets(){return this.sheets;},
+    getSheetByName(name){return this.sheets.find(s=>s.name===name)||null;}
+  };
+  context.PropertiesService={getScriptProperties:()=>({
+    getProperty:key=>properties.has(key)?properties.get(key):null,
+    setProperty:(key,value)=>{properties.set(key,String(value));return true;},
+    deleteProperty:key=>{properties.delete(key);return true;}
+  })};
+  context.SpreadsheetApp={openById:id=>{if(id!=='mock-database')throw new Error('Unknown database');return db;}};
+  context.Session={getActiveUser:()=>({getEmail:()=>activeEmail})};
+  context.LockService={getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})};
+  context.Utilities={
+    getUuid:()=> '00000000-0000-4000-8000-'+String(++uid).padStart(12,'0'),
+    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
+  };
+  context.Logger={log:()=>{}};
+  for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','Code.gs']) {
+    vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
+  }
+  return {context,db,setActiveEmail(email){activeEmail=email;}};
+}
+
+function setup(f) {
+  f.context.initializeBtosFoundation();
+  f.context.btosSeedSystem();
+  f.context.seedBtosRoleDefaults();
+  const departments=f.context.btosRows_('DEPARTMENTS');
+  const roles=f.context.btosRows_('ROLES');
+  return {
+    development:departments.find(x=>x.DEPARTMENT_NAME==='Development').DEPARTMENT_ID,
+    sales:departments.find(x=>x.DEPARTMENT_NAME==='Sales & Calling').DEPARTMENT_ID,
+    employeeRole:roles.find(x=>x.ROLE_NAME==='Employee').ROLE_ID,
+    accountsRole:roles.find(x=>x.ROLE_NAME==='Accounts Officer').ROLE_ID
+  };
+}
+
+function addEmployee(f,ids,name,email,departmentId,roleId=ids.employeeRole) {
+  return f.context.saveEmployee({fullName:name,email,departmentId,roleId,status:'ACTIVE',designation:'Team member'});
+}
+
+test('initialization preserves the original 26-sheet schema and seeds roles',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  assert.equal(f.db.getSheets().length,26);
+  assert.ok(ids.development); assert.ok(ids.sales);
+  assert.ok(f.context.btosRows_('ROLES').some(r=>r.ROLE_NAME==='Accounts Officer'));
+  assert.ok(f.context.btosRows_('PERMISSIONS').length>0);
+});
+
+test('administrator can create an employee and duplicate email is rejected',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const created=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  assert.ok(created.employeeId.startsWith('EMP-'));
+  assert.throws(()=>addEmployee(f,ids,'Asha Duplicate','ASHA@example.com',ids.development),/already exists/i);
+  assert.equal(f.context.getEmployeeManagementData().employees.length,1);
+});
+
+test('non-administrator cannot call administrator employee data service',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getEmployeeManagementData(),/administrator permission required/i);
+});
+
+test('private room messages are readable only by room members',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.sales);
+  const room=f.context.saveRoom({name:'Private Product Room',accessType:'PRIVATE'});
+  f.context.addRoomMember(room.roomId,a.employeeId);
+  f.setActiveEmail('asha@example.com');
+  assert.equal(f.context.getRooms().length,1);
+  f.context.postRoomMessage(room.roomId,'Confidential launch notes');
+  assert.equal(f.context.getRoomMessages(room.roomId).length,1);
+  f.setActiveEmail('bala@example.com');
+  assert.equal(f.context.getRooms().length,0);
+  assert.throws(()=>f.context.getRoomMessages(room.roomId),/private room/i);
+});
+
+test('company rooms are visible to all authorised employees; department rooms follow department',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.sales);
+  const company=f.context.saveRoom({name:'Company Updates',accessType:'COMPANY'});
+  const department=f.context.saveRoom({name:'Engineering Room',accessType:'DEPARTMENT',departmentId:ids.development});
+  f.setActiveEmail('asha@example.com');
+  const aRooms=f.context.getRooms().map(r=>r.ROOM_ID);
+  assert.ok(aRooms.includes(company.roomId));
+  assert.ok(aRooms.includes(department.roomId));
+  f.setActiveEmail('bala@example.com');
+  const bRooms=f.context.getRooms().map(r=>r.ROOM_ID);
+  assert.ok(bRooms.includes(company.roomId));
+  assert.ok(!bRooms.includes(department.roomId));
+});
+
+test('employees cannot read finance data without Accounts permission',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getAccountsData(),/do not have permission/i);
+});
+
+test('administrator invoice GST and payment workflow updates invoice status',()=>{
+  const f=buildFixture(); setup(f);
+  const invoice=f.context.saveInvoice({clientName:'Demo Client',amount:1000,gstRate:18});
+  assert.equal(invoice.totals.totalAmount,1180);
+  const payment=f.context.recordPayment({invoiceId:invoice.invoiceId,amount:1180,paymentMethod:'Bank transfer'});
+  assert.equal(payment.invoiceStatus,'PAID');
+  assert.equal(f.context.btosFindById_('INVOICES','INVOICE_ID',invoice.invoiceId).STATUS,'PAID');
+});
+
+test('inactive employees are denied on the next request',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.context.setEmployeeStatus(employee.employeeId,'INACTIVE');
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getBtosBootstrap(),/not registered as an active employee/i);
+});
+
+test('employees can mark only their own notification as read',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.context.publishAnnouncement({title:'Welcome',message:'Welcome to the workspace'});
+  const notification=f.context.btosRows_('NOTIFICATIONS')[0];
+  f.setActiveEmail('asha@example.com');
+  assert.equal(f.context.markNotificationRead(notification.NOTIFICATION_ID).success,true);
+  assert.equal(String(f.context.btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notification.NOTIFICATION_ID).IS_READ),'true');
+});
