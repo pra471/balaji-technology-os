@@ -534,3 +534,33 @@ test('regular employees cannot use department task assignment roster or assign a
   const task=f.context.saveTask({title:'My task',assignedTo:colleague.employeeId});
   assert.equal(f.context.btosFindById_('TASKS','TASK_ID',task.taskId).ASSIGNED_TO,employee.employeeId);
 });
+
+
+test('leave requests reject overlapping pending or approved periods but allow separate dates',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.setActiveEmail('asha@example.com');
+  const first=f.context.requestLeave({fromDate:'2026-12-22',toDate:'2026-12-24',reason:'Personal'});
+  assert.ok(first.requestId);
+  assert.throws(()=>f.context.requestLeave({fromDate:'2026-12-24',toDate:'2026-12-26',reason:'Another request'}),/overlaps these dates/i);
+  const second=f.context.requestLeave({fromDate:'2026-12-25',toDate:'2026-12-26',reason:'Separate dates'});
+  assert.ok(second.requestId);
+  f.setActiveEmail('admin@balajitechnologies.in');
+  f.context.reviewLeave(first.requestId,'REJECTED');
+  f.setActiveEmail('asha@example.com');
+  assert.ok(f.context.requestLeave({fromDate:'2026-12-22',toDate:'2026-12-24',reason:'After rejection'}).requestId);
+});
+
+test('leave request rejects impossible calendar dates',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.requestLeave({fromDate:'2026-02-31',toDate:'2026-03-02',reason:'Invalid date'}),/valid leave start date/i);
+});
+
+test('project, task and invoice services reject reversed date ordering and impossible dates',()=>{
+  const f=buildFixture(); setup(f);
+  assert.throws(()=>f.context.saveProject({projectName:'Invalid Project',startDate:'2026-12-24',deadline:'2026-12-23'}),/deadline cannot be earlier/i);
+  assert.throws(()=>f.context.saveProject({projectName:'Invalid Date Project',startDate:'2026-02-31'}),/valid project start date/i);
+  assert.throws(()=>f.context.saveInvoice({clientName:'Invalid Client',amount:100,issueDate:'2026-12-25',dueDate:'2026-12-24'}),/due date cannot be earlier/i);
+});
