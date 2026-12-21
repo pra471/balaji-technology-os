@@ -22,13 +22,15 @@ The Apps Script source lives in `gas/`. Configure a local `.clasp.json` (never c
 }
 ```
 
-Then use:
+Before any upload, inspect the complete local file list:
 ```powershell
-clasp status
-clasp push --dry-run
+clasp show-file-status
+clasp show-file-status --json
 ```
 
-Review the file list carefully before a real push. Do not deploy automatically from CI. The production deployment remains owner-only until authentication has been explicitly validated.
+There is no `clasp push --dry-run` option in the current CLI. `clasp push` writes the local project files to Apps Script and replaces the remote project's source set; the Apps Script API does not make that upload atomic or per-file. Do not use `--force` on the first push. Compare the source against the existing Apps Script project, verify the configured `.clasp.json` points to the intended Script ID, and inspect the status output before an explicitly approved `clasp push`.
+
+After the source upload, run the editor-only setup/diagnostic steps, create a new version, and test a separate deployment ID in the same Apps Script project before updating the existing production deployment. Do not deploy automatically from CI. The production deployment remains owner-only until authentication has been explicitly validated.
 
 ## Initialization
 For an existing database, run `initializeBtosSystem_()` once from the Apps Script editor while signed into the intended company administrator account. When `BTOS_ADMIN_EMAIL` is not yet set, this one-time editor-only bootstrap binds the active account as administrator. If the property is already set, it is preserved and only that administrator may re-run initialization. The bootstrap validates required sheets, ensures optional columns and seeds missing departments, roles and permission catalogue rows. It does not delete existing rows.
