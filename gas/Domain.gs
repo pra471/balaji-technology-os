@@ -47,7 +47,7 @@ function btosIsoDate_(value, fieldName, required) {
     if (required) throw new Error('Enter a valid ' + fieldName + '.');
     return '';
   }
-  var match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(text);
+  var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) throw new Error('Enter a valid ' + fieldName + ' in YYYY-MM-DD format.');
   var year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
   if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) throw new Error('Enter a valid ' + fieldName + '.');
