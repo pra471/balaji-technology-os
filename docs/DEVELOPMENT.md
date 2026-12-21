@@ -40,7 +40,7 @@ If this is a brand-new project, run `setupDatabase_()` once from the Apps Script
 ## Release gate
 A release may be considered for Apps Script only when:
 1. `npm run check` passes.
-2. A human-reviewed Apps Script dry run shows only expected files.
+2. `clasp show-file-status --json` has been reviewed by a human and lists only the expected project files (this is a file-status review, not a push dry-run).
 3. The existing database ID and all sheet headers are verified.
 4. A test deployment validates all required public functions.
 5. Negative authorization tests pass.
