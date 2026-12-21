@@ -70,7 +70,7 @@ function uploadRoomAttachment(payload) {
   var base64=String(payload.base64||'');
   if(!base64||base64.length>8*1024*1024) throw new Error('File is empty or exceeds the 6 MB upload limit.');
   var mime=String(payload.mimeType||'application/octet-stream');
-  if(!/^(application\\/pdf|image\\/(png|jpeg|webp)|text\\/(plain|csv)|application\\/(vnd\\.openxmlformats-officedocument\\.[a-z.]+|zip))$/i.test(mime)) throw new Error('Unsupported attachment type.');
+  if(!/^(application\/pdf|image\/(png|jpeg|webp)|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.[a-z.]+|zip))$/i.test(mime)) throw new Error('Unsupported attachment type.');
   var blob=Utilities.newBlob(Utilities.base64Decode(base64),mime,btosText_(payload.fileName,150)||'room-attachment');
   var file=DriveApp.getFolderById(folderId).createFile(blob);
   var id=btosId_('MSG');
