@@ -116,7 +116,7 @@ function btosExchangeGoogleCredential_(credential, apiKey) {
   var url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + encodeURIComponent(apiKey);
   var payload = {
     postBody: 'id_token=' + encodeURIComponent(credential) + '&providerId=google.com',
-    requestUri: 'https://script.google.com',
+    requestUri: 'http://localhost',
     returnSecureToken: true
   };
   var response;
@@ -163,9 +163,11 @@ function btosSignInWithGoogle(credential, nonce) {
   cache.remove(nonceKey);
   var identity = btosExchangeGoogleCredential_(credential, apiKey);
   var verifiedEmail = String(identity.email || '').trim().toLowerCase();
-  if (identity.providerId !== 'google.com' || !identity.localId || !identity.idToken) {
+  if (identity.providerId !== 'google.com' || !identity.localId || !identity.idToken || !identity.federatedId) {
     throw new Error('Firebase did not return a verified Google identity.');
   }
+  var expectedFederatedId = 'https://accounts.google.com/' + String(claims.sub);
+  if (String(identity.federatedId) !== expectedFederatedId) throw new Error('Verified Google account subject did not match the sign-in request.');
   if (!verifiedEmail || verifiedEmail !== email) throw new Error('Verified Google account did not match the sign-in request.');
   if (identity.emailVerified !== true && String(identity.emailVerified).toLowerCase() !== 'true') {
     throw new Error('Google account email verification is required.');
