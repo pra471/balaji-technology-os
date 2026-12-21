@@ -53,7 +53,7 @@ const titles={dashboard:['Overview','Your company at a glance'],rooms:['Departme
 function esc(v){return String(v===null||v===undefined?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function initials(s){return String(s||'BT').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();}
 function toast(msg,error){const el=$('#toast');el.textContent=msg;el.classList.toggle('error',!!error);el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3800);}
-function call(name,...args){return new Promise((resolve,reject)=>{if(!google||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))))[name](...args);});}
+function call(name,...args){return new Promise((resolve,reject)=>{if(typeof google==='undefined'||!google.script||!google.script.run{reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))))[name](...args);});}
 async function load(name,...args){try{return await call(name,...args);}catch(e){toast(e.message,true);throw e;}}
 function fmtDate(v){if(!v)return '—';const d=new Date(v);return Number.isNaN(d.getTime())?esc(v):d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});}
 function money(v){return '₹'+Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:2});}
