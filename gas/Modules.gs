@@ -291,7 +291,7 @@ function saveLead(payload) {
   var assignee=actor.IS_ADMIN?btosText_(payload.assignedTo,80):actor.EMPLOYEE_ID;
   if(assignee){var assignedEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);if(!assignedEmployee||String(assignedEmployee.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Assigned employee must be active.');}
   var id=btosId_('LEAD');
-  btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:assignee,STATUS:status,FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:assignee,STATUS:status,FOLLOW_UP_DATE:btosIsoDate_(payload.followUpDate,'lead follow-up date',false),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','LEADS',id,'Lead created: '+company);
   return {success:true,leadId:id};
 }
@@ -300,7 +300,7 @@ function logCall(payload) {
   if (!lead) throw new Error('Lead not found.');
   if (!actor.IS_ADMIN && String(lead.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot log calls for another employee’s lead.');
   var id=btosId_('CALL');
-  btosAppend_('CALL_LOGS',{CALL_ID:id,LEAD_ID:payload.leadId,EMPLOYEE_ID:actor.EMPLOYEE_ID,CALL_DATE:new Date(),DURATION:Math.max(0,Number(payload.duration)||0),OUTCOME:btosText_(payload.outcome,80),REMARKS:btosText_(payload.remarks,2000),FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date()});
+  btosAppend_('CALL_LOGS',{CALL_ID:id,LEAD_ID:payload.leadId,EMPLOYEE_ID:actor.EMPLOYEE_ID,CALL_DATE:new Date(),DURATION:Math.max(0,Number(payload.duration)||0),OUTCOME:btosText_(payload.outcome,80),REMARKS:btosText_(payload.remarks,2000),FOLLOW_UP_DATE:btosIsoDate_(payload.followUpDate,'call follow-up date',false),CREATED_AT:new Date()});
   btosAudit_(actor.EMAIL,'CREATE','CALLS',id,'Call logged for lead '+payload.leadId);
   return {success:true,callId:id};
 }
