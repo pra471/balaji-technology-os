@@ -331,8 +331,9 @@ test('attendance, daily report, leave and announcement endpoints enforce their o
 
 test('generic lead reader filters rows by assigned employee instead of an unrelated employee ID field',()=>{
   const f=buildFixture(); const ids=setup(f);
-  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales);
-  const b=addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.sales);
+  const salesRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Sales Executive').ROLE_ID;
+  const a=addEmployee(f,{...ids,employeeRole:salesRole},'Asha Rao','asha@example.com',ids.sales,salesRole);
+  const b=addEmployee(f,{...ids,employeeRole:salesRole},'Bala Kumar','bala@example.com',ids.sales,salesRole);
   f.context.saveLead({companyName:'Asha Lead',contactName:'One',assignedTo:a.employeeId});
   f.context.saveLead({companyName:'Bala Lead',contactName:'Two',assignedTo:b.employeeId});
   f.setActiveEmail('asha@example.com');
