@@ -23,10 +23,12 @@ test('private rooms check membership before message reads and writes', () => {
   assert.match(source,/function getRoomMessages\(roomId\)[\s\S]*?btosCanAccessRoom_\(employee,roomId\)/);
   assert.match(source,/function postRoomMessage\(roomId,message\)[\s\S]*?btosCanAccessRoom_\(employee,roomId\)/);
 });
-test('initial manifest remains owner-only', () => {
+test('web app requires signed-in Google accounts and executes as owner', () => {
   const manifest=JSON.parse(read('appsscript.json'));
   assert.equal(manifest.webapp.executeAs,'USER_DEPLOYING');
-  assert.equal(manifest.webapp.access,'MYSELF');
+  assert.equal(manifest.webapp.access,'ANYONE');
+  assert.notEqual(manifest.webapp.access,'ANYONE_ANONYMOUS');
+  assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.send_mail'));
 });
 test('Apps Script connection file is excluded from source control', () => {
   const ignore=fs.readFileSync(path.join(gas,'../.gitignore'),'utf8');
@@ -62,3 +64,7 @@ test('administrator-only modules are hard-denied by role permission evaluation',
   assert.match(source,/var adminOnly = \['EMPLOYEES','ANALYTICS','SETTINGS'\]/);
   assert.match(source,/adminOnly\.indexOf\(String\(moduleName \|\| ''\)\.toUpperCase\(\)\) >= 0\) return false/);
 });
+
+test('browser business calls use the server-issued email-code RPC session',()=>{const ui=read('Index.html'),code=read('Code.js'),auth=read('Auth.gs');assert.match(ui,/\.btosRpc\(state\.authToken,name,args\)/);assert.match(code,/function btosRpc\(/);assert.match(auth,/function verifyBtosLoginCode\(/);});
+test('OTP limits and logout controls are defined',()=>{const auth=read('Auth.gs');assert.match(auth,/OTP_TTL_SECONDS:\s*300/);assert.match(auth,/MAX_OTP_ATTEMPTS:\s*5/);assert.match(auth,/EMAIL_REQUEST_LIMIT:\s*3/);assert.match(auth,/GLOBAL_REQUEST_LIMIT:\s*20/);assert.match(auth,/function logoutBtosSession\(/);assert.doesNotMatch(auth,/oauth2\.googleapis\.com\/tokeninfo/);});
+test('RPC identity context is restored and effective user is not used',()=>{const s=read('Security.gs'),c=read('Code.js');assert.match(s,/BTOS_REQUEST_CONTEXT_ && BTOS_REQUEST_CONTEXT_\.email/);assert.match(c,/BTOS_REQUEST_CONTEXT_ = previous \|\| null/);assert.doesNotMatch(s,/Session\.getEffectiveUser\(\)\.getEmail\(\)/);});

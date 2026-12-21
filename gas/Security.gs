@@ -1,7 +1,10 @@
-/** Identity and role enforcement. Every public service checks permissions server-side. */
+/** Identity and role enforcement. Every service checks permissions server-side. */
+var BTOS_REQUEST_CONTEXT_ = null;
 function btosActiveEmail_() {
-  var email = '';
-  try { email = Session.getActiveUser().getEmail(); } catch (error) {}
+  var email = BTOS_REQUEST_CONTEXT_ && BTOS_REQUEST_CONTEXT_.email || '';
+  if (!email) {
+    try { email = Session.getActiveUser().getEmail(); } catch (error) {}
+  }
   email = String(email || '').trim().toLowerCase();
   if (!email) throw new Error('Google identity could not be verified. Access is denied.');
   return email;

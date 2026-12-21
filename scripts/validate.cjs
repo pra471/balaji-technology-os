@@ -19,6 +19,7 @@ scripts.forEach((source, index) => {
 });
 const manifest = JSON.parse(fs.readFileSync(path.join(gas, 'appsscript.json'), 'utf8'));
 if (manifest.runtimeVersion !== 'V8') { failures++; process.stderr.write('Manifest must use V8 runtime\n'); }
-if (!manifest.webapp || manifest.webapp.access !== 'MYSELF') { failures++; process.stderr.write('Initial release must remain owner-only\n'); }
+if (!manifest.webapp || manifest.webapp.executeAs !== 'USER_DEPLOYING' || manifest.webapp.access !== 'ANYONE') { failures++; process.stderr.write('Web app must run as deployer and require a signed-in Google account\n'); }
+if (!(manifest.oauthScopes || []).includes('https://www.googleapis.com/auth/script.send_mail')) { failures++; process.stderr.write('MailApp send scope is required for employee email verification\n'); }
 if (failures) process.exit(1);
 process.stdout.write('Validated ' + files.length + ' Apps Script source files, ' + scripts.length + ' inline UI script(s), and manifest.\n');
