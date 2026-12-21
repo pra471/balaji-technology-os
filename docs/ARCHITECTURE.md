@@ -34,7 +34,7 @@ An Apps Script web app executing as its owner may not expose the active email fo
 - Database setup checks `BTOS_DATABASE_ID` before creating a spreadsheet.
 - Initialization verifies all 26 required sheets and their original required headers. It preserves existing rows and appends only optional application columns.
 - Payment allocation and attendance session creation/closure use a script lock for multi-step integrity; other sheet mutations rely on Apps Script execution semantics and still require production concurrency testing.
-- Dates use Asia/Kolkata for application display and reporting.
+- Dates use Asia/Kolkata for application display and reporting. Business date inputs are validated as real `YYYY-MM-DD` calendar dates; leave requests reject overlapping pending or approved periods.
 - Audit records are written after successful mutations.
 
 ## External integrations
