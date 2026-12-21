@@ -4,7 +4,12 @@ A modular internal operations platform for Balaji Technologies, built on Google 
 
 ## Status
 
-Feature-complete source candidate on `build/full-platform`; the latest GitHub Actions validation passed 68/68 tests. This is repository-level verification only. No repository commit has been pushed to Apps Script; the existing Apps Script project and deployment remain untouched until source reconciliation and a separately approved clasp release.
+- `build/full-platform` remains the feature-complete baseline; its last verified GitHub Actions run passed 68/68 tests.
+- `feature/google-employee-auth` adds Google Identity Services sign-in, Firebase credential verification and a server-side allow-listed session gateway. This branch requires CI validation, Firebase project configuration and real browser sign-in testing before release.
+- The existing Apps Script project has received the baseline source. The authentication feature branch has **not** been pushed to Apps Script or deployed.
+- The existing version-3 production deployment must remain unchanged until the authenticated test deployment passes.
+
+See `docs/AUTHENTICATION.md` for setup, security boundaries and release checks.
 
 ## Principles
 
