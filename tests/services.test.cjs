@@ -751,3 +751,33 @@ test('Google sign-in refuses an unregistered employee account before Firebase ex
   assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/not registered as an active BTOS employee/i);
   assert.equal(called,false);
 });
+
+
+test('Google sign-in rejects a Firebase identity whose federated subject differs from the Google token',()=>{
+  const f=buildFixture();
+  const config=f.context.getBtosLoginConfig();
+  const now=Math.floor(Date.now()/1000);
+  const credential=makeGoogleIdToken({
+    iss:'https://accounts.google.com',
+    aud:'btos-test-client.apps.googleusercontent.com',
+    sub:'google-sub-admin',
+    email:'admin@balajitechnologies.in',
+    email_verified:true,
+    iat:now,
+    exp:now+600,
+    nonce:config.nonce
+  });
+  f.setUrlFetchHandler(()=>({
+    getResponseCode:()=>200,
+    getContentText:()=>JSON.stringify({
+      providerId:'google.com',
+      federatedId:'https://accounts.google.com/a-different-google-subject',
+      localId:'firebase-admin-uid',
+      email:'admin@balajitechnologies.in',
+      emailVerified:true,
+      idToken:'firebase-id-token-secret',
+      expiresIn:'3600'
+    })
+  }));
+  assert.throws(()=>f.context.btosSignInWithGoogle(credential,config.nonce),/subject did not match/i);
+});
