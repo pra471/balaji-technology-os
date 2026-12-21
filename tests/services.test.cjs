@@ -180,3 +180,32 @@ test('employees can mark only their own notification as read',()=>{
   assert.equal(f.context.markNotificationRead(notification.NOTIFICATION_ID).success,true);
   assert.equal(String(f.context.btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notification.NOTIFICATION_ID).IS_READ),'true');
 });
+
+
+test('payments cannot exceed the remaining invoice balance',()=>{
+  const f=buildFixture(); setup(f);
+  const invoice=f.context.saveInvoice({clientName:'Balance Guard Client',amount:1000,gstRate:0});
+  f.context.recordPayment({invoiceId:invoice.invoiceId,amount:600,paymentMethod:'Bank'});
+  assert.throws(()=>f.context.recordPayment({invoiceId:invoice.invoiceId,amount:500,paymentMethod:'Bank'}),/exceeds the invoice/i);
+  const payments=f.context.btosRows_('PAYMENTS').filter(r=>String(r.INVOICE_ID)===String(invoice.invoiceId));
+  assert.equal(payments.length,1);
+  assert.equal(f.context.btosFindById_('INVOICES','INVOICE_ID',invoice.invoiceId).STATUS,'PARTIAL');
+});
+
+test('Super Administrator cannot be assigned to an employee account',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const superRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Super Administrator');
+  assert.throws(()=>addEmployee(f,ids,'Unsafe Admin','not-admin@example.com',ids.development,superRole.ROLE_ID),/reserved for the configured company administrator/i);
+});
+
+test('task comments require edit permission rather than view-only permission',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const task=f.context.saveTask({title:'Read-only task',assignedTo:employee.employeeId});
+  f.setActiveEmail('asha@example.com');
+  const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='TASKS'&&p.ACTION==='EDIT');
+  const role=f.context.btosRows_('ROLES').find(r=>r.ROLE_ID===ids.employeeRole);
+  f.context.btosRows_('ROLE_PERMISSIONS');
+  f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false);
+  assert.throws(()=>f.context.addTaskComment(task.taskId,'Should be rejected'),/do not have permission/i);
+});
