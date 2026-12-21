@@ -7,7 +7,7 @@ const gas = path.join(__dirname, '..', 'gas');
 const context = {};
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(gas, 'Config.gs'), 'utf8'), context);
-vm.runInContext(fs.readFileSync(path.join(gas, 'Domain.gs'), 'utf8') + '\nthis.api={btosText_,btosEmail_,btosEnum_,btosMoney_,btosValidateEmployeeInput_,btosValidateDateRange_,btosInvoiceTotals_};', context);
+vm.runInContext(fs.readFileSync(path.join(gas, 'Domain.gs'), 'utf8') + '\nthis.api={btosText_,btosEmail_,btosEnum_,btosMoney_,btosValidateEmployeeInput_,btosIsoDate_,btosValidateDateRange_,btosInvoiceTotals_};', context);
 const api = context.api;
 
 test('canonical schema retains all 26 original sheets', () => {
@@ -52,4 +52,12 @@ test('date range rejects inverted range', () => {
 });
 test('date range accepts valid ISO dates', () => {
   assert.equal(api.btosValidateDateRange_('2026-12-21','2026-12-22'), true);
+});
+
+
+test('strict ISO calendar validation rejects impossible and non-ISO dates', () => {
+  assert.equal(api.btosIsoDate_('2026-12-21','date',true),'2026-12-21');
+  assert.throws(() => api.btosIsoDate_('2026-02-31','date',true),/valid date/i);
+  assert.throws(() => api.btosIsoDate_('21-12-2026','date',true),/YYYY-MM-DD/i);
+  assert.equal(api.btosIsoDate_('','date',false),'');
 });
