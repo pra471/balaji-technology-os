@@ -4,7 +4,7 @@ A modular internal operations platform for Balaji Technologies, built on Google 
 
 ## Status
 
-Feature-complete source candidate on `build/full-platform`; the latest GitHub Actions validation passed 64/64 tests. This is repository-level verification only. No repository commit has been pushed to Apps Script; the existing Apps Script project and deployment remain untouched until source reconciliation and a separately approved clasp release.
+Feature-complete source candidate on `build/full-platform`; the latest GitHub Actions validation passed 68/68 tests. This is repository-level verification only. No repository commit has been pushed to Apps Script; the existing Apps Script project and deployment remain untouched until source reconciliation and a separately approved clasp release.
 
 ## Principles
 
