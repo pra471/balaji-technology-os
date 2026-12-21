@@ -306,10 +306,10 @@ test('employee dashboard respects each module view permission',()=>{
   f.setActiveEmail('asha@example.com');
   const data=f.context.getDashboardData();
   assert.deepEqual(Array.from(data.tasks),[]);
-  assert.equal(data.counts.tasks,0);
-  assert.equal(data.counts.leads,0);
-  assert.equal(data.counts.projects,0);
-  assert.equal(data.counts.callsToday,0);
+  assert.equal(data.counts.tasks,null);
+  assert.equal(data.counts.leads,null);
+  assert.equal(data.counts.projects,null);
+  assert.equal(data.counts.callsToday,null);
 });
 
 test('attendance, daily report, leave and announcement endpoints enforce their own permissions',()=>{
