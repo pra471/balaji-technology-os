@@ -1,0 +1,124 @@
+/** Advanced workspace features and administration read models. */
+
+function seedBtosRoleDefaults() {
+  var actor=btosRequireAdmin_();
+  var defaults={
+    'Employee':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.EDIT',
+      'ATTENDANCE.VIEW','ATTENDANCE.CREATE','DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE',
+      'LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW'
+    ],
+    'Department Manager':[
+      'ROOMS.VIEW','ROOMS.CREATE','TASKS.VIEW','TASKS.CREATE','TASKS.EDIT',
+      'ATTENDANCE.VIEW','ATTENDANCE.CREATE','DAILY_REPORTS.VIEW','DAILY_REPORTS.CREATE',
+      'LEAVE.VIEW','LEAVE.CREATE','ANNOUNCEMENTS.VIEW',
+      'LEADS.VIEW','LEADS.CREATE','CALLS.VIEW','CALLS.CREATE','PROJECTS.VIEW','PROJECTS.CREATE'
+    ]
+  };
+  Object.keys(defaults).forEach(function(roleName) {
+    var role=btosRows_('ROLES').filter(function(r){return String(r.ROLE_NAME).toLowerCase()===roleName.toLowerCase();})[0];
+    if(!role) return;
+    defaults[roleName].forEach(function(pair) {
+      var pieces=pair.split('.'),moduleName=pieces[0],action=pieces[1];
+      var permission=btosRows_('PERMISSIONS').filter(function(p){return String(p.MODULE).toUpperCase()===moduleName&&String(p.ACTION).toUpperCase()===action;})[0];
+      if(!permission) {
+        permission={PERMISSION_ID:btosId_('PERM'),MODULE:moduleName,ACTION:action,DESCRIPTION:action+' '+moduleName.toLowerCase()};
+        btosAppend_('PERMISSIONS',permission);
+      }
+      var existing=btosRows_('ROLE_PERMISSIONS').filter(function(link){return String(link.ROLE_ID)===String(role.ROLE_ID)&&String(link.PERMISSION_ID)===String(permission.PERMISSION_ID);})[0];
+      if(!existing) btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:role.ROLE_ID,PERMISSION_ID:permission.PERMISSION_ID,GRANTED:true});
+    });
+  });
+  btosAudit_(actor,'SEED','SETTINGS','ROLE_DEFAULTS','Default employee and department manager permissions checked.');
+  return {success:true};
+}
+
+function getRolePermissionData() {
+  btosRequireAdmin_();
+  return {roles:btosRows_('ROLES'),permissions:btosRows_('PERMISSIONS'),rolePermissions:btosRows_('ROLE_PERMISSIONS')};
+}
+function getAuditLogs(limit) {
+  btosRequireAdmin_();
+  var rows=btosRows_('AUDIT_LOG');
+  rows.sort(function(a,b){return new Date(b.TIMESTAMP)-new Date(a.TIMESTAMP);});
+  return rows.slice(0,Math.min(250,Math.max(1,Number(limit)||100))).map(btosSafeRecord_);
+}
+function listRoomMeetings(roomId) {
+  var employee=btosRequire_('ROOMS','VIEW');
+  if(!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
+  return btosRows_('MEETINGS').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).map(btosSafeRecord_);
+}
+function saveMeetingNotes(payload) {
+  var employee=btosCurrentEmployee_(), meeting=btosFindById_('MEETINGS','MEETING_ID',payload.meetingId);
+  if(!meeting||!btosCanAccessRoom_(employee,meeting.ROOM_ID)) throw new Error('Meeting not found or room access denied.');
+  if(!btosHasPermission_(employee,'ROOMS','CREATE')) throw new Error('Room create permission required.');
+  var id=btosId_('NOTE');
+  btosAppend_('MEETING_NOTES',{NOTE_ID:id,MEETING_ID:meeting.MEETING_ID,NOTES:btosText_(payload.notes,5000),ACTION_ITEMS:btosText_(payload.actionItems,3000),CREATED_BY:employee.EMAIL,CREATED_AT:new Date()});
+  btosAudit_(employee.EMAIL,'CREATE','MEETING_NOTES',id,'Meeting notes saved.');
+  return {success:true,noteId:id};
+}
+function listMeetingNotes(meetingId) {
+  var employee=btosCurrentEmployee_(), meeting=btosFindById_('MEETINGS','MEETING_ID',meetingId);
+  if(!meeting||!btosCanAccessRoom_(employee,meeting.ROOM_ID)) throw new Error('Meeting not found or room access denied.');
+  return btosRows_('MEETING_NOTES').filter(function(n){return String(n.MEETING_ID)===String(meetingId);}).map(btosSafeRecord_);
+}
+function uploadRoomAttachment(payload) {
+  var employee=btosRequire_('ROOMS','CREATE'), roomId=btosText_(payload.roomId,80);
+  if(!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
+  var folderId=PropertiesService.getScriptProperties().getProperty('BTOS_ROOM_FILES_FOLDER_ID');
+  if(!folderId) throw new Error('Room files folder is not configured. Set BTOS_ROOM_FILES_FOLDER_ID in Script Properties.');
+  var base64=String(payload.base64||'');
+  if(!base64||base64.length>8*1024*1024) throw new Error('File is empty or exceeds the 6 MB upload limit.');
+  var mime=String(payload.mimeType||'application/octet-stream');
+  if(!/^(application\\/pdf|image\\/(png|jpeg|webp)|text\\/(plain|csv)|application\\/(vnd\\.openxmlformats-officedocument\\.[a-z.]+|zip))$/i.test(mime)) throw new Error('Unsupported attachment type.');
+  var blob=Utilities.newBlob(Utilities.base64Decode(base64),mime,btosText_(payload.fileName,150)||'room-attachment');
+  var file=DriveApp.getFolderById(folderId).createFile(blob);
+  var id=btosId_('MSG');
+  btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded.');
+  return {success:true,messageId:id,fileName:file.getName()};
+}
+function getRoomMessagesDetailed(roomId) {
+  var employee=btosRequire_('ROOMS','VIEW');
+  if(!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
+  return btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).slice(-100).map(function(m){
+    var row=btosSafeRecord_(m);
+    if(m.ATTACHMENT_ID) {
+      try { row.ATTACHMENT_URL=DriveApp.getFileById(String(m.ATTACHMENT_ID)).getUrl(); }
+      catch(error) { row.ATTACHMENT_URL=''; }
+    }
+    return row;
+  });
+}
+function updateProjectStatus(projectId,status) {
+  var actor=btosRequire_('PROJECTS','EDIT'), project=btosFindById_('PROJECTS','PROJECT_ID',projectId);
+  if(!project) throw new Error('Project not found.');
+  if(!actor.IS_ADMIN&&String(project.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot update this project.');
+  project.STATUS=btosEnum_(status,['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status');
+  btosUpdateRecord_('PROJECTS','PROJECT_ID',projectId,project);
+  btosAudit_(actor.EMAIL,'STATUS_CHANGE','PROJECTS',projectId,'Project status changed to '+project.STATUS);
+  return {success:true,status:project.STATUS};
+}
+function approveExpense(expenseId,status) {
+  var actor=btosRequireAdmin_(),expense=btosFindById_('EXPENSES','EXPENSE_ID',expenseId);
+  if(!expense) throw new Error('Expense not found.');
+  expense.APPROVAL_STATUS=btosEnum_(status,['APPROVED','REJECTED'],'expense approval status');
+  btosUpdateRecord_('EXPENSES','EXPENSE_ID',expenseId,expense);
+  btosAudit_(actor,'APPROVAL', 'EXPENSES',expenseId,'Expense '+expense.APPROVAL_STATUS.toLowerCase()+'.');
+  return {success:true,status:expense.APPROVAL_STATUS};
+}
+function addTaskComment(taskId,comment) {
+  var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
+  if(!task) throw new Error('Task not found.');
+  if(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID)) throw new Error('Task access denied.');
+  var text=btosText_(comment,2000);if(!text) throw new Error('Comment cannot be empty.');
+  var id=btosId_('TC');
+  btosAppend_('TASK_COMMENTS',{COMMENT_ID:id,TASK_ID:taskId,EMPLOYEE_ID:employee.EMPLOYEE_ID,COMMENT:text,CREATED_AT:new Date()});
+  btosAudit_(employee.EMAIL,'COMMENT','TASKS',taskId,'Task comment added.');
+  return {success:true,commentId:id};
+}
+function listTaskComments(taskId) {
+  var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
+  if(!task||(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID))) throw new Error('Task access denied.');
+  return btosRows_('TASK_COMMENTS').filter(function(r){return String(r.TASK_ID)===String(taskId);}).map(btosSafeRecord_);
+}
