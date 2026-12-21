@@ -116,7 +116,7 @@ function btosExchangeGoogleCredential_(credential, apiKey) {
   var url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + encodeURIComponent(apiKey);
   var payload = {
     postBody: 'id_token=' + encodeURIComponent(credential) + '&providerId=google.com',
-    requestUri: 'http://localhost',
+    requestUri: 'https://script.google.com',
     returnSecureToken: true
   };
   var response;
