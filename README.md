@@ -4,7 +4,7 @@ A modular internal operations platform for Balaji Technologies, built on Google 
 
 ## Status
 
-Active development. This repository is the source of truth for the next release. The existing production Apps Script deployment is not modified by repository commits.
+Active development on `build/full-platform`. GitHub source development and automated repository checks are in progress. No repository commit has been pushed to Apps Script; the existing production Apps Script project and deployment remain untouched.
 
 ## Principles
 
