@@ -692,6 +692,7 @@ test('Google sign-in exchanges the credential with Firebase and issues only an o
       getResponseCode:()=>200,
       getContentText:()=>JSON.stringify({
         providerId:'google.com',
+        federatedId:'https://accounts.google.com/google-sub-admin',
         localId:'firebase-admin-uid',
         email:'admin@balajitechnologies.in',
         emailVerified:true,
