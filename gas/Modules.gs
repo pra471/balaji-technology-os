@@ -211,7 +211,6 @@ function btosCanAccessRoom_(employee,roomId) {
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
   if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
-  if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
   if (String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT' && employee.DEPARTMENT_ID && String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID)) return true;
   return btosRows_('ROOM_MEMBERS').some(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
 }
