@@ -1,6 +1,6 @@
 /**
  * BALAJI TECHNOLOGY OS — Apps Script entry points.
- * Existing 26-sheet schema retained; setupDatabase() is safe to rerun.
+ * Existing 26-sheet schema retained; setupDatabase_() is safe to rerun from the editor.
  */
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
