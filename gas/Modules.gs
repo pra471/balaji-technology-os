@@ -80,7 +80,7 @@ function getBtosBootstrap() {
   var user = {email:employee.EMAIL || employee.EMAIL, name:employee.FULL_NAME || 'Administrator', employeeId:employee.EMPLOYEE_ID, isAdmin:!!employee.IS_ADMIN, departmentId:employee.DEPARTMENT_ID || ''};
   var modules = BTOS.MODULES.map(function(name) {
     var canView = employee.IS_ADMIN || btosHasPermission_(employee,name,'VIEW') || (name === 'DASHBOARD');
-    return {id:name.toLowerCase(),name:name,canView:canView};
+    return {id:name.toLowerCase(),name:name,canView:canView,canCreate:employee.IS_ADMIN||btosHasPermission_(employee,name,'CREATE'),canEdit:employee.IS_ADMIN||btosHasPermission_(employee,name,'EDIT'),canManage:employee.IS_ADMIN||btosHasPermission_(employee,name,'MANAGE')};
   });
   return {success:true,app:BTOS.APP_NAME,version:BTOS.VERSION,user:user,database:db.name,modules:modules,theme:'dark'};
 }
