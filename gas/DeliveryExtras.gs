@@ -40,9 +40,11 @@ function updateTask(payload) {
   }
   var departmentId=actor.IS_ADMIN?btosText_(payload.departmentId,80):String(task.DEPARTMENT_ID||'');
   if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
+  var previousAssignee=String(task.ASSIGNED_TO||'');
   task.TITLE=title;
   task.DESCRIPTION=btosText_(payload.description,3000);
   task.ASSIGNED_TO=assignee;
+  if(assignee&&String(assignee)!==previousAssignee) btosNotifyEmployee_(assignee,'Task reassigned to you','You are now responsible for: '+title+(task.DEADLINE?' · Due '+task.DEADLINE:''));
   task.DEPARTMENT_ID=departmentId;
   task.PROJECT_ID=projectId;
   task.PRIORITY=btosEnum_(payload.priority,['LOW','MEDIUM','HIGH','URGENT'],'task priority');
