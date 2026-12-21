@@ -453,3 +453,30 @@ test('revoking Calls view removes recording Drive shares and restoring it reauth
   assert.ok(rows[0].FILE_URL.includes('DRIVE-REC-1'));
   assert.ok(f.addedDriveShares.some(x=>x.id==='DRIVE-REC-1'&&x.email==='asha@example.com'));
 });
+
+
+test('administrator room access still requires an existing active room',()=>{
+  const f=buildFixture(); setup(f);
+  assert.throws(()=>f.context.getRoomMessages('ROOM-NOT-FOUND'),/room/i);
+  const room=f.context.saveRoom({name:'Active Room',accessType:'COMPANY'});
+  const row=f.context.btosFindById_('ROOMS','ROOM_ID',room.roomId);
+  row.STATUS='INACTIVE';
+  f.context.btosUpdateRecord_('ROOMS','ROOM_ID',room.roomId,row);
+  assert.throws(()=>f.context.getRoomMessagesDetailed(room.roomId),/room/i);
+  assert.throws(()=>f.context.createRoomMeeting({roomId:room.roomId,title:'Test',meetLink:'https://meet.google.com/abc-defg-hij'}),/room access required/i);
+});
+
+test('room meetings validate a Google Meet code and ordered start/end times',()=>{
+  const f=buildFixture(); setup(f);
+  const room=f.context.saveRoom({name:'Meeting Room',accessType:'COMPANY'});
+  const valid={roomId:room.roomId,title:'Weekly sync',meetLink:'https://meet.google.com/abc-defg-hij',startTime:'2026-12-22T10:00',endTime:'2026-12-22T10:30',agenda:'Weekly updates'};
+  assert.throws(()=>f.context.createRoomMeeting({...valid,meetLink:'https://meet.google.com.evil.test/abc-defg-hij'}),/valid Google Meet link/i);
+  assert.throws(()=>f.context.createRoomMeeting({...valid,endTime:'2026-12-22T09:30'}),/end time must be later/i);
+  assert.throws(()=>f.context.createRoomMeeting({...valid,endTime:''}),/both a meeting start and end/i);
+  const saved=f.context.createRoomMeeting(valid);
+  assert.ok(saved.meetingId.startsWith('MEET-'));
+  const stored=f.context.btosFindById_('MEETINGS','MEETING_ID',saved.meetingId);
+  assert.equal(stored.MEET_LINK,valid.meetLink);
+  assert.equal(stored.START_TIME,valid.startTime);
+  assert.equal(stored.END_TIME,valid.endTime);
+});
