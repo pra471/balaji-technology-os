@@ -285,7 +285,11 @@ function uploadCallRecording(payload) {
 function listRecordings() {
   var actor=btosRequire_('CALLS','VIEW'), rows=btosRows_('RECORDINGS');
   if (!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
-  return rows.map(function(r){return {RECORDING_ID:r.RECORDING_ID,CALL_ID:r.CALL_ID,FILE_NAME:r.FILE_NAME,UPLOADED_AT:r.UPLOADED_AT,REVIEW_STATUS:r.REVIEW_STATUS};});
+  return rows.map(function(r){
+    var item={RECORDING_ID:r.RECORDING_ID,CALL_ID:r.CALL_ID,FILE_NAME:r.FILE_NAME,UPLOADED_AT:r.UPLOADED_AT,REVIEW_STATUS:r.REVIEW_STATUS};
+    try { item.FILE_URL=DriveApp.getFileById(String(r.DRIVE_FILE_ID)).getUrl(); } catch(error) { item.FILE_URL=''; }
+    return item;
+  });
 }
 function reviewRecording(recordingId,status,notes) {
   var actor=btosRequireAdmin_(), next=btosEnum_(status,['REVIEWED','NEEDS_FOLLOWUP'],'recording review status');
