@@ -19,6 +19,7 @@ scripts.forEach((source, index) => {
 });
 const manifest = JSON.parse(fs.readFileSync(path.join(gas, 'appsscript.json'), 'utf8'));
 if (manifest.runtimeVersion !== 'V8') { failures++; process.stderr.write('Manifest must use V8 runtime\n'); }
-if (!manifest.webapp || manifest.webapp.access !== 'MYSELF') { failures++; process.stderr.write('Initial release must remain owner-only\n'); }
+if (!manifest.webapp || manifest.webapp.access !== 'ANYONE' || manifest.webapp.executeAs !== 'USER_DEPLOYING') { failures++; process.stderr.write('Authenticated employee web app must execute as owner and accept Google-account visitors\n'); }
+if (!manifest.oauthScopes.includes('https://www.googleapis.com/auth/script.external_request')) { failures++; process.stderr.write('Manifest must include the external request scope for server-side identity verification\n'); }
 if (failures) process.exit(1);
 process.stdout.write('Validated ' + files.length + ' Apps Script source files, ' + scripts.length + ' inline UI script(s), and manifest.\n');
