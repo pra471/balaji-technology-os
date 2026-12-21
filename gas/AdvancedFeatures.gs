@@ -115,8 +115,11 @@ function getRoomMessagesDetailed(roomId) {
   return btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).slice(-100).map(function(m){
     var row=btosSafeRecord_(m);
     if(m.ATTACHMENT_ID) {
-      try { row.ATTACHMENT_URL=DriveApp.getFileById(String(m.ATTACHMENT_ID)).getUrl(); }
-      catch(error) { row.ATTACHMENT_URL=''; }
+      try {
+        var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));
+        if(!employee.IS_ADMIN) { try { file.addViewer(employee.EMAIL); } catch(shareError) { Logger.log('Room attachment access could not be added: '+shareError.message); } }
+        row.ATTACHMENT_URL=file.getUrl();
+      } catch(error) { row.ATTACHMENT_URL=''; }
     }
     return row;
   });
@@ -175,4 +178,44 @@ function btosShareRoomFile_(file,roomId) {
   memberEmails.forEach(function(email){
     try { file.addViewer(email); } catch(error) { Logger.log('Could not share room attachment with '+email+': '+error.message); }
   });
+}
+
+
+/** Creates restricted-by-default company Drive folders once; no public sharing is enabled. */
+function initializeBtosDriveFolders() {
+  var actor=btosRequireAdmin_(),properties=PropertiesService.getScriptProperties();
+  var folders=[
+    {property:'BTOS_EMPLOYEE_PHOTOS_FOLDER_ID',name:'BTOS - Employee Photos'},
+    {property:'BTOS_ROOM_FILES_FOLDER_ID',name:'BTOS - Department Room Files'},
+    {property:'BTOS_RECORDINGS_FOLDER_ID',name:'BTOS - Call Recordings'}
+  ];
+  var result={};
+  folders.forEach(function(item){
+    var id=properties.getProperty(item.property),folder=null;
+    if(id) {
+      try { folder=DriveApp.getFolderById(id); }
+      catch(error) { folder=null; }
+    }
+    if(!folder) {
+      folder=DriveApp.createFolder(item.name);
+      properties.setProperty(item.property,folder.getId());
+    }
+    result[item.property]={name:folder.getName(),id:folder.getId(),url:folder.getUrl()};
+  });
+  btosAudit_(actor,'INITIALIZE','SETTINGS','DRIVE_FOLDERS','Configured restricted company Drive folders.');
+  return {success:true,folders:result,sharing:'Restricted by default; individual files are shared only with authorised users.'};
+}
+function getBtosDriveFolderStatus() {
+  btosRequireAdmin_();
+  var p=PropertiesService.getScriptProperties(),result={};
+  [
+    ['BTOS_EMPLOYEE_PHOTOS_FOLDER_ID','Employee photos'],
+    ['BTOS_ROOM_FILES_FOLDER_ID','Room files'],
+    ['BTOS_RECORDINGS_FOLDER_ID','Call recordings']
+  ].forEach(function(item){
+    var id=p.getProperty(item[0]),exists=false,name='';
+    if(id) { try { var f=DriveApp.getFolderById(id);exists=true;name=f.getName(); } catch(error) {} }
+    result[item[0]]={label:item[1],configured:exists,name:name};
+  });
+  return result;
 }
