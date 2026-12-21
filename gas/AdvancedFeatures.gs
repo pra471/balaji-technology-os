@@ -73,6 +73,7 @@ function uploadRoomAttachment(payload) {
   if(!/^(application\/pdf|image\/(png|jpeg|webp)|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.[a-z.]+|zip))$/i.test(mime)) throw new Error('Unsupported attachment type.');
   var blob=Utilities.newBlob(Utilities.base64Decode(base64),mime,btosText_(payload.fileName,150)||'room-attachment');
   var file=DriveApp.getFolderById(folderId).createFile(blob);
+  btosShareRoomFile_(file,roomId);
   var id=btosId_('MSG');
   btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded.');
@@ -121,4 +122,27 @@ function listTaskComments(taskId) {
   var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task||(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID))) throw new Error('Task access denied.');
   return btosRows_('TASK_COMMENTS').filter(function(r){return String(r.TASK_ID)===String(taskId);}).map(btosSafeRecord_);
+}
+
+function btosEnsureRoomDepartmentColumn_() {
+  var sheet=getBtosSheet_('ROOMS'),headers=btosHeaders_(sheet);
+  if(headers.indexOf('DEPARTMENT_ID')<0) {
+    var col=headers.length+1;
+    sheet.getRange(1,col).setValue('DEPARTMENT_ID').setBackground('#382F30').setFontColor('#F1EAE4').setFontWeight('bold');
+    sheet.setColumnWidth(col,160);
+  }
+}
+function btosShareRoomFile_(file,roomId) {
+  var room=btosFindById_('ROOMS','ROOM_ID',roomId);
+  if(!room) throw new Error('Room not found.');
+  var employees=btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';});
+  var memberEmails=[];
+  if(String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') memberEmails=employees.map(function(e){return e.EMAIL;});
+  else if(String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT') memberEmails=employees.filter(function(e){return String(e.DEPARTMENT_ID)===String(room.DEPARTMENT_ID);}).map(function(e){return e.EMAIL;});
+  else memberEmails=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.STATUS).toUpperCase()==='ACTIVE';}).map(function(m){
+    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);return employee&&employee.EMAIL;
+  }).filter(Boolean);
+  memberEmails.forEach(function(email){
+    try { file.addViewer(email); } catch(error) { Logger.log('Could not share room attachment with '+email+': '+error.message); }
+  });
 }
