@@ -37,6 +37,7 @@ function buildFixture() {
   class MockSheet {
     constructor(name, headers) { this.name=name; this.rows=[headers.slice()]; }
     getName(){return this.name;}
+    setColumnWidth(){return this;}
     getLastRow(){return this.rows.length;}
     getLastColumn(){return Math.max(0,...this.rows.map(r=>r.length));}
     setCell(r,c,v){while(this.rows.length<=r)this.rows.push([]);while(this.rows[r].length<=c)this.rows[r].push('');this.rows[r][c]=v;}
