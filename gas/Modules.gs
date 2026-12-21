@@ -513,3 +513,28 @@ function getModuleRows(moduleName) {
   else rows=rows.filter(function(r){return String(r[field])===String(employee.EMPLOYEE_ID);});
   return rows.map(btosSafeRecord_);
 }
+
+function getMyDailyReports() {
+  var employee=btosCurrentEmployee_(),rows=btosRows_('DAILY_REPORTS');
+  if(!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
+  return rows.slice(-100).reverse().map(btosSafeRecord_);
+}
+function setDepartmentStatus(departmentId,status) {
+  var actor=btosRequireAdmin_(),id=btosText_(departmentId,80),next=btosEnum_(status,['ACTIVE','INACTIVE'],'department status');
+  var department=btosFindById_('DEPARTMENTS','DEPARTMENT_ID',id);
+  if(!department) throw new Error('Department not found.');
+  if(next==='INACTIVE'&&btosRows_('EMPLOYEES').some(function(e){return String(e.DEPARTMENT_ID)===id&&String(e.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Move or deactivate active employees before deactivating this department.');
+  department.STATUS=next;btosUpdateRecord_('DEPARTMENTS','DEPARTMENT_ID',id,department);
+  btosAudit_(actor,'STATUS_CHANGE','DEPARTMENTS',id,'Department status changed to '+next);
+  return {success:true,status:next};
+}
+function setRoleStatus(roleId,status) {
+  var actor=btosRequireAdmin_(),id=btosText_(roleId,80),next=btosEnum_(status,['ACTIVE','INACTIVE'],'role status');
+  var role=btosFindById_('ROLES','ROLE_ID',id);
+  if(!role) throw new Error('Role not found.');
+  if(String(role.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('The reserved Super Administrator role cannot be deactivated.');
+  if(next==='INACTIVE'&&btosRows_('EMPLOYEES').some(function(e){return String(e.ROLE_ID)===id&&String(e.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Reassign active employees before deactivating this role.');
+  role.STATUS=next;btosUpdateRecord_('ROLES','ROLE_ID',id,role);
+  btosAudit_(actor,'STATUS_CHANGE','ROLES',id,'Role status changed to '+next);
+  return {success:true,status:next};
+}
