@@ -358,8 +358,10 @@ function saveProject(payload) {
   if(!name) throw new Error('Project name is required.');
   var manager=actor.IS_ADMIN?btosText_(payload.projectManager,80):actor.EMPLOYEE_ID;
   if(manager){var assignedManager=btosFindById_('EMPLOYEES','EMPLOYEE_ID',manager);if(!assignedManager||String(assignedManager.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Project manager must be active.');}
+  var startDate=btosIsoDate_(payload.startDate,'project start date',false),deadline=btosIsoDate_(payload.deadline,'project deadline',false);
+  if(startDate&&deadline&&deadline<startDate)throw new Error('Project deadline cannot be earlier than its start date.');
   var id=btosId_('PROJ');
-  btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:manager,START_DATE:btosText_(payload.startDate,20),DEADLINE:btosText_(payload.deadline,20),STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
+  btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:manager,START_DATE:startDate,DEADLINE:deadline,STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
   btosAudit_(actor.EMAIL,'CREATE','PROJECTS',id,'Project created: '+name);
   return {success:true,projectId:id};
 }
@@ -442,12 +444,25 @@ function submitDailyReport(payload) {
   return {success:true,reportId:id};
 }
 function requestLeave(payload) {
-  var employee=btosRequire_('LEAVE','CREATE'); btosValidateDateRange_(payload.fromDate,payload.toDate);
+  var employee=btosRequire_('LEAVE','CREATE');
+  var fromDate=btosIsoDate_(payload.fromDate,'leave start date',true);
+  var toDate=btosIsoDate_(payload.toDate,'leave end date',true);
+  btosValidateDateRange_(fromDate,toDate);
   var reason=btosText_(payload.reason,1500);if(!reason)throw new Error('Leave reason is required.');
-  var id=btosId_('LEAVE');
-  btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:payload.fromDate,TO_DATE:payload.toDate,REASON:reason,STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
-  btosAudit_(employee.EMAIL,'CREATE','LEAVE',id,'Leave request submitted.');
-  return {success:true,requestId:id};
+  return btosWithLock_(function(){
+    var conflict=btosRows_('LEAVE_REQUESTS').some(function(row){
+      if(String(row.EMPLOYEE_ID)!==String(employee.EMPLOYEE_ID)) return false;
+      var status=String(row.STATUS||'').toUpperCase();
+      if(status!=='PENDING'&&status!=='APPROVED') return false;
+      var existingFrom=String(row.FROM_DATE||'').slice(0,10), existingTo=String(row.TO_DATE||'').slice(0,10);
+      return existingFrom&&existingTo&&fromDate<=existingTo&&toDate>=existingFrom;
+    });
+    if(conflict) throw new Error('You already have a pending or approved leave request that overlaps these dates.');
+    var id=btosId_('LEAVE');
+    btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:fromDate,TO_DATE:toDate,REASON:reason,STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
+    btosAudit_(employee.EMAIL,'CREATE','LEAVE',id,'Leave request submitted.');
+    return {success:true,requestId:id};
+  });
 }
 function reviewLeave(requestId,status) {
   var actor=btosRequireAdmin_(), next=btosEnum_(status,['APPROVED','REJECTED'],'leave status');
@@ -468,7 +483,12 @@ function saveInvoice(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), totals=btosInvoiceTotals_(payload.amount,payload.gstRate||0), id=btosId_('INV');
   if(totals.amount<=0) throw new Error('Invoice amount must be greater than zero.');
   var client=btosText_(payload.clientName,150); if(!client) throw new Error('Client name is required.');
-  btosAppend_('INVOICES',{INVOICE_ID:id,CLIENT_NAME:client,PROJECT_ID:btosText_(payload.projectId,80),AMOUNT:totals.amount,GST_AMOUNT:totals.gstAmount,TOTAL_AMOUNT:totals.totalAmount,ISSUE_DATE:btosText_(payload.issueDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),DUE_DATE:btosText_(payload.dueDate,20),STATUS:'UNPAID'});
+  var issueDate=btosIsoDate_(payload.issueDate||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),'invoice issue date',true);
+  var dueDate=btosIsoDate_(payload.dueDate,'invoice due date',false);
+  if(dueDate&&dueDate<issueDate)throw new Error('Invoice due date cannot be earlier than its issue date.');
+  var projectId=btosText_(payload.projectId,80);
+  if(projectId&&!btosFindById_('PROJECTS','PROJECT_ID',projectId))throw new Error('Selected project does not exist.');
+  btosAppend_('INVOICES',{INVOICE_ID:id,CLIENT_NAME:client,PROJECT_ID:projectId,AMOUNT:totals.amount,GST_AMOUNT:totals.gstAmount,TOTAL_AMOUNT:totals.totalAmount,ISSUE_DATE:issueDate,DUE_DATE:dueDate,STATUS:'UNPAID'});
   btosAudit_(actor.EMAIL,'CREATE','INVOICES',id,'Invoice created for '+client);
   return {success:true,invoiceId:id,totals:totals};
 }
