@@ -23,7 +23,7 @@ function updateProject(payload) {
 function updateTask(payload) {
   var actor=btosRequire_('TASKS','EDIT'),id=btosText_(payload.taskId,80),task=btosFindById_('TASKS','TASK_ID',id);
   if(!task) throw new Error('Task not found.');
-  if(!actor.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID)) throw new Error('Task access denied.');
+  if(!btosCanAccessTask_(actor,task)) throw new Error('Task access denied.');
   var title=btosText_(payload.title,180);if(!title)throw new Error('Task title is required.');
   var canAssign=actor.IS_ADMIN||btosHasPermission_(actor,'TASKS','ASSIGN');
   var assignee=canAssign?btosText_(payload.assignedTo,80):String(task.ASSIGNED_TO||actor.EMPLOYEE_ID);
