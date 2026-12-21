@@ -67,7 +67,19 @@ function btosEnsureEmployeePhotoColumn_() {
 }
 function btosValidateDatabase_() {
   var db = getBtosDatabase_();
-  var missing = Object.keys(BTOS.SCHEMAS).filter(function(name) { return !db.getSheetByName(name); });
-  if (missing.length) throw new Error('Database sheets missing: ' + missing.join(', '));
+  var missingSheets = [];
+  var missingHeaders = [];
+  Object.keys(BTOS.SCHEMAS).forEach(function(name) {
+    var sheet = db.getSheetByName(name);
+    if (!sheet) {
+      missingSheets.push(name);
+      return;
+    }
+    var actual = btosHeaders_(sheet);
+    var missing = BTOS.SCHEMAS[name].filter(function(header) { return actual.indexOf(header) < 0; });
+    if (missing.length) missingHeaders.push(name + ': ' + missing.join(', '));
+  });
+  if (missingSheets.length) throw new Error('Database sheets missing: ' + missingSheets.join(', '));
+  if (missingHeaders.length) throw new Error('Database required headers missing: ' + missingHeaders.join('; '));
   return { name: db.getName(), sheetCount: db.getSheets().length, valid: true };
 }
