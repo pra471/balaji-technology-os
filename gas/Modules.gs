@@ -366,11 +366,11 @@ function updateTaskStatus(taskId,status) {
 
 /* ATTENDANCE, DAILY REPORTS AND LEAVE */
 function getMyAttendance() {
-  var employee=btosCurrentEmployee_();
+  var employee=btosRequire_('ATTENDANCE','VIEW');
   return btosRows_('ATTENDANCE').filter(function(r){return employee.IS_ADMIN?true:String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).slice(-100).reverse().map(btosSafeRecord_);
 }
 function checkIn() {
-  var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var employee=btosRequire_('ATTENDANCE','CREATE'), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   return btosWithLock_(function(){
     var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;});
     if(duplicate) throw new Error('You already have an open attendance session today.');
@@ -381,7 +381,7 @@ function checkIn() {
   });
 }
 function checkOut() {
-  var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var employee=btosRequire_('ATTENDANCE','CREATE'), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   return btosWithLock_(function(){
     var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;}).pop();
     if(!record) throw new Error('No open attendance session was found.');
@@ -394,14 +394,14 @@ function checkOut() {
   });
 }
 function submitDailyReport(payload) {
-  var employee=btosCurrentEmployee_(), id=btosId_('REPORT');
+  var employee=btosRequire_('DAILY_REPORTS','CREATE'), id=btosId_('REPORT');
   var work=btosText_(payload.workCompleted,3000); if(!work) throw new Error('Work completed is required.');
   btosAppend_('DAILY_REPORTS',{REPORT_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,REPORT_DATE:Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),WORK_COMPLETED:work,CHALLENGES:btosText_(payload.challenges,2000),NEXT_DAY_PLAN:btosText_(payload.nextDayPlan,2000),SUBMITTED_AT:new Date()});
   btosAudit_(employee.EMAIL,'CREATE','DAILY_REPORTS',id,'Daily report submitted.');
   return {success:true,reportId:id};
 }
 function requestLeave(payload) {
-  var employee=btosCurrentEmployee_(); btosValidateDateRange_(payload.fromDate,payload.toDate);
+  var employee=btosRequire_('LEAVE','CREATE'); btosValidateDateRange_(payload.fromDate,payload.toDate);
   var reason=btosText_(payload.reason,1500);if(!reason)throw new Error('Leave reason is required.');
   var id=btosId_('LEAVE');
   btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:payload.fromDate,TO_DATE:payload.toDate,REASON:reason,STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
@@ -417,7 +417,7 @@ function reviewLeave(requestId,status) {
   return {success:true};
 }
 function listLeaveRequests() {
-  var actor=btosCurrentEmployee_(), rows=btosRows_('LEAVE_REQUESTS');
+  var actor=btosRequire_('LEAVE','VIEW'), rows=btosRows_('LEAVE_REQUESTS');
   if(!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
   return rows.map(btosSafeRecord_);
 }
@@ -473,15 +473,15 @@ function publishAnnouncement(payload) {
   return {success:true,announcementId:id};
 }
 function getAnnouncements() {
-  btosCurrentEmployee_();
+  btosRequire_('ANNOUNCEMENTS','VIEW');
   return btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).reverse().map(btosSafeRecord_);
 }
 function getMyNotifications() {
-  var employee=btosCurrentEmployee_();
+  var employee=btosRequire_('ANNOUNCEMENTS','VIEW');
   return btosRows_('NOTIFICATIONS').filter(function(n){return String(n.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).reverse().slice(0,100).map(btosSafeRecord_);
 }
 function markNotificationRead(notificationId) {
-  var employee=btosCurrentEmployee_(), row=btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notificationId);
+  var employee=btosRequire_('ANNOUNCEMENTS','VIEW'), row=btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notificationId);
   if(!row||String(row.EMPLOYEE_ID)!==String(employee.EMPLOYEE_ID)) throw new Error('Notification not found.');
   row.IS_READ=true; btosUpdateRecord_('NOTIFICATIONS','NOTIFICATION_ID',notificationId,row);
   return {success:true};
@@ -495,12 +495,19 @@ function getDashboardData() {
     if(isAdmin) return rows;
     return rows.filter(function(r){return String(r[field]||'')===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID||'')===String(employee.DEPARTMENT_ID||'');});
   }
-  var tasks=visible('TASKS','ASSIGNED_TO'), leads=visible('LEADS','ASSIGNED_TO'), projects=visible('PROJECTS','PROJECT_MANAGER');
+  // Dashboard summaries follow exactly the same module permissions as their pages.
+  var canTasks=isAdmin||btosHasPermission_(employee,'TASKS','VIEW');
+  var canLeads=isAdmin||btosHasPermission_(employee,'LEADS','VIEW');
+  var canProjects=isAdmin||btosHasPermission_(employee,'PROJECTS','VIEW');
+  var canCalls=isAdmin||btosHasPermission_(employee,'CALLS','VIEW');
+  var tasks=canTasks?visible('TASKS','ASSIGNED_TO'):[];
+  var leads=canLeads?visible('LEADS','ASSIGNED_TO'):[];
+  var projects=canProjects?visible('PROJECTS','PROJECT_MANAGER'):[];
   var invoices=isAdmin?btosRows_('INVOICES'):[];
   var expenses=isAdmin?btosRows_('EXPENSES'):[];
   var now=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   var attendance=btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;});
-  var calls=visible('CALL_LOGS','EMPLOYEE_ID');
+  var calls=canCalls?visible('CALL_LOGS','EMPLOYEE_ID'):[];
   var callsToday=calls.filter(function(r){return String(r.CALL_DATE).slice(0,10)===now;}).length;
   return {
     employee:employee.FULL_NAME || 'Administrator',
@@ -552,15 +559,18 @@ function getModuleRows(moduleName) {
   var module=btosEnum_(moduleName,Object.keys(map),'module');
   var employee=btosRequire_(module,'VIEW'), rows=btosRows_(map[module]);
   if(employee.IS_ADMIN) return rows.map(btosSafeRecord_);
-  var field=module==='CALLS'?'EMPLOYEE_ID':module==='TASKS'?'ASSIGNED_TO':module==='PROJECTS'?'PROJECT_MANAGER':module==='ANNOUNCEMENTS'?'STATUS':'EMPLOYEE_ID';
+  if(module==='ROOMS') return getRooms();
   if(module==='ANNOUNCEMENTS') rows=rows.filter(function(r){return String(r.STATUS).toUpperCase()==='PUBLISHED';});
-  else if(module==='ROOMS') return getRooms();
-  else rows=rows.filter(function(r){return String(r[field])===String(employee.EMPLOYEE_ID);});
+  else if(module==='LEADS') rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID);});
+  else if(module==='CALLS') rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
+  else if(module==='PROJECTS') rows=rows.filter(function(r){return String(r.PROJECT_MANAGER)===String(employee.EMPLOYEE_ID);});
+  else if(module==='TASKS') rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);});
+  else if(module==='ATTENDANCE') rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
   return rows.map(btosSafeRecord_);
 }
 
 function getMyDailyReports() {
-  var employee=btosCurrentEmployee_(),rows=btosRows_('DAILY_REPORTS');
+  var employee=btosRequire_('DAILY_REPORTS','VIEW'),rows=btosRows_('DAILY_REPORTS');
   if(!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
   return rows.slice(-100).reverse().map(btosSafeRecord_);
 }
