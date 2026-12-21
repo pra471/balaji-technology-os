@@ -164,10 +164,11 @@ function setRolePermission(roleId,permissionId,granted) {
   var actor=btosRequireAdmin_(), role=btosFindById_('ROLES','ROLE_ID',roleId), permission=btosFindById_('PERMISSIONS','PERMISSION_ID',permissionId);
   if (!role || !permission) throw new Error('Role or permission not found.');
   if (String(role.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('Super Administrator permissions cannot be reduced here.');
-  var sheet=getBtosSheet_('ROLE_PERMISSIONS'), existing=btosRows_('ROLE_PERMISSIONS').filter(function(r){return String(r.ROLE_ID)===String(roleId)&&String(r.PERMISSION_ID)===String(permissionId);})[0];
-  if (existing) { existing.GRANTED=!!granted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
-  else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:!!granted});
-  btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+!!granted);
+  var isGranted=granted===true || String(granted).toUpperCase()==='TRUE' || String(granted)==='1';
+  var existing=btosRows_('ROLE_PERMISSIONS').filter(function(r){return String(r.ROLE_ID)===String(roleId)&&String(r.PERMISSION_ID)===String(permissionId);})[0];
+  if (existing) { existing.GRANTED=isGranted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
+  else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
+  btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+isGranted);
   return {success:true};
 }
 
@@ -253,8 +254,10 @@ function saveLead(payload) {
   var company=btosText_(payload.companyName,150), contact=btosText_(payload.contactName,120);
   if (!company || !contact) throw new Error('Company and contact name are required.');
   var status=btosEnum_(payload.status || 'NEW',['NEW','CONTACTED','QUALIFIED','PROPOSAL','WON','LOST'],'lead status');
+  var assignee=actor.IS_ADMIN?btosText_(payload.assignedTo,80):actor.EMPLOYEE_ID;
+  if(assignee){var assignedEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);if(!assignedEmployee||String(assignedEmployee.STATUS).toUpperCase()!=='ACTIVE')throw new Error('Assigned employee must be active.');}
   var id=btosId_('LEAD');
-  btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:actor.IS_ADMIN?btosText_(payload.assignedTo,80):actor.EMPLOYEE_ID,STATUS:status,FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:assignee,STATUS:status,FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','LEADS',id,'Lead created: '+company);
   return {success:true,leadId:id};
 }
@@ -405,6 +408,7 @@ function listLeaveRequests() {
 /* ACCOUNTS */
 function saveInvoice(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), totals=btosInvoiceTotals_(payload.amount,payload.gstRate||0), id=btosId_('INV');
+  if(totals.amount<=0) throw new Error('Invoice amount must be greater than zero.');
   var client=btosText_(payload.clientName,150); if(!client) throw new Error('Client name is required.');
   btosAppend_('INVOICES',{INVOICE_ID:id,CLIENT_NAME:client,PROJECT_ID:btosText_(payload.projectId,80),AMOUNT:totals.amount,GST_AMOUNT:totals.gstAmount,TOTAL_AMOUNT:totals.totalAmount,ISSUE_DATE:btosText_(payload.issueDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),DUE_DATE:btosText_(payload.dueDate,20),STATUS:'UNPAID'});
   btosAudit_(actor.EMAIL,'CREATE','INVOICES',id,'Invoice created for '+client);
@@ -429,8 +433,10 @@ function recordPayment(payload) {
 }
 function saveExpense(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), amount=btosMoney_(payload.amount,'expense amount');
+  if(amount<=0) throw new Error('Expense amount must be greater than zero.');
+  var category=btosText_(payload.category,100); if(!category) throw new Error('Expense category is required.');
   var id=btosId_('EXP');
-  btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:btosText_(payload.category,100),DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:btosText_(payload.expenseDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
+  btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:category,DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:btosText_(payload.expenseDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
   btosAudit_(actor.EMAIL,'CREATE','EXPENSES',id,'Expense recorded.');
   return {success:true,expenseId:id};
 }
@@ -481,7 +487,7 @@ function getDashboardData() {
     employee:employee.FULL_NAME || 'Administrator',
     counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:leads.length,projects:projects.length,tasks:tasks.length,tasksOpen:tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length,rooms:isAdmin?btosRows_('ROOMS').length:null},
     tasks:tasks.slice(-8).reverse().map(btosSafeRecord_),
-    announcements:btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_),
+    announcements:(isAdmin||btosHasPermission_(employee,'ANNOUNCEMENTS','VIEW'))?btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_):[],
     attendance:attendance.length?btosSafeRecord_(attendance[attendance.length-1]):null,
     finance:isAdmin?{invoiced:invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0),expenses:expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0)}:null
   };
