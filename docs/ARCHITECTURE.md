@@ -21,7 +21,8 @@
 - The initial administrator is bound from the active account running the editor-only bootstrap; no default administrator email is hard-coded.
 - Database creation and first-admin bootstrap functions have underscore-suffixed names and are not callable through `google.script.run`.
 - Every privileged operation checks authorization server-side.
-- Private rooms require membership checks on reads and writes.
+- Private rooms require membership checks on reads and writes; room media, messages and meeting actions require room-view entitlement.
+- Ordinary employees can access their own tasks; Department Managers with `TASKS.ASSIGN` can access and assign tasks only inside their department.
 - Company-wide financial and analytics data are administrator-only by default.
 - Identity lookup fails closed when Apps Script cannot verify the active Google email.
 - The initial web deployment remains `USER_DEPLOYING` + `MYSELF`. Do not loosen this until identity verification has been tested with the actual employee account types.
