@@ -18,6 +18,8 @@
 
 ## Security boundaries
 - No client-provided actor ID, employee ID, department or role is used as authenticated identity.
+- The initial administrator is bound from the active account running the editor-only bootstrap; no default administrator email is hard-coded.
+- Database creation and first-admin bootstrap functions have underscore-suffixed names and are not callable through `google.script.run`.
 - Every privileged operation checks authorization server-side.
 - Private rooms require membership checks on reads and writes.
 - Company-wide financial and analytics data are administrator-only by default.
@@ -30,7 +32,7 @@ An Apps Script web app executing as its owner may not expose the active email fo
 ## Data integrity
 - Existing data is not deleted by initialization.
 - Database setup checks `BTOS_DATABASE_ID` before creating a spreadsheet.
-- Writes that require uniqueness or multi-step updates use a script lock where applicable.
+- Payment allocation and attendance session creation/closure use a script lock for multi-step integrity; other sheet mutations rely on Apps Script execution semantics and still require production concurrency testing.
 - Dates use Asia/Kolkata for application display and reporting.
 - Audit records are written after successful mutations.
 
