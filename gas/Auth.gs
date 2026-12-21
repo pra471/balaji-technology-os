@@ -264,9 +264,11 @@ function btosApi(sessionToken, methodName, args) {
     uploadCallRecording: uploadCallRecording,
     uploadRoomAttachment: uploadRoomAttachment
   };
-  var method = methods[String(methodName || '')];
+  var operation = String(methodName || '');
+  if (!Object.prototype.hasOwnProperty.call(methods, operation)) throw new Error('This BTOS operation is not available through the authenticated API.');
+  var method = methods[operation];
   if (typeof method !== 'function') throw new Error('This BTOS operation is not available through the authenticated API.');
-  if (!Array.isArray(args)) throw new Error('Invalid request arguments.');
+  if (!Array.isArray(args) || args.length > 10) throw new Error('Invalid request arguments.');
 
   var previousActor = BTOS_REQUEST_ACTOR_EMAIL_;
   try {
