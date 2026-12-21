@@ -105,9 +105,9 @@ async function renderAnalytics(){const d=await load('getAnalyticsData');function
 async function renderAnnouncements(){const rows=await load('getAnnouncements');setContent(head('announcements',state.bootstrap.user.isAdmin?btn('＋ Publish update','add-announcement','primary'):'')+(rows.length?'<div class="stack">'+rows.map(r=>'<article class="card"><div class="row"><h3 style="font-size:13px;margin:0">'+esc(r.TITLE)+'</h3><small class="muted">'+fmtDate(r.CREATED_AT)+'</small></div><p class="muted" style="font-size:11px;white-space:pre-wrap">'+esc(r.MESSAGE)+'</p></article>').join('')+'</div>':empty('No announcements yet','Company updates will appear here.')));}
 async function renderSettings(){
  const d=state.bootstrap;
- let accessHtml='',auditHtml='';
+ let accessHtml='',auditHtml='',logs=[];
  if(d.user.isAdmin){
-  const [matrix,logs]=await Promise.all([load('getRolePermissionData'),load('getAuditLogs',80)]);
+  const [matrix,auditRows]=await Promise.all([load('getRolePermissionData'),load('getAuditLogs',80)]);logs=auditRows;
   accessHtml=matrix.roles.map(role=>{
    const items=matrix.permissions.map(p=>{
     const link=matrix.rolePermissions.find(x=>String(x.ROLE_ID)===String(role.ROLE_ID)&&String(x.PERMISSION_ID)===String(p.PERMISSION_ID));
