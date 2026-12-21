@@ -69,10 +69,16 @@ function buildFixture() {
     formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
   };
   context.Logger={log:()=>{}};
+  const removedDriveShares=[];
+  const addedDriveShares=[];
+  context.DriveApp={getFileById:id=>({
+    addViewer:email=>addedDriveShares.push({id,email}),
+    removeViewer:email=>removedDriveShares.push({id,email})
+  })};
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
-  return {context,db,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
+  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
 }
 
 function setup(f) {
@@ -380,4 +386,38 @@ test('employees can update tasks in their own department but not another departm
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.updateTaskStatus(departmentTask.taskId,'DONE'),/Task access denied/i);
   assert.equal(f.context.updateTaskStatus(otherTask.taskId,'IN_PROGRESS').success,true);
+});
+
+
+test('company room attachments are shared only with active employees who can view rooms',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const noRoomRole=f.context.saveRole({name:'No Room Access',description:'Restricted role'});
+  addEmployee(f,{...ids,employeeRole:noRoomRole.roleId},'Bala Kumar','bala@example.com',ids.sales,noRoomRole.roleId);
+  const room=f.context.saveRoom({name:'Company Room',accessType:'COMPANY'});
+  const shared=[];
+  f.context.btosShareRoomFile_({addViewer:email=>shared.push(email)},room.roomId);
+  assert.deepEqual(shared,['asha@example.com']);
+});
+
+test('moving an employee out of a department removes inherited department-room access',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=f.context.saveEmployee({fullName:'Asha Rao',email:'asha@example.com',departmentId:ids.development,roleId:ids.employeeRole,status:'ACTIVE'});
+  const room=f.context.saveRoom({name:'Development Room',accessType:'DEPARTMENT',departmentId:ids.development});
+  f.setActiveEmail('admin@balajitechnologies.in');
+  f.context.saveEmployee({employeeId:employee.employeeId,fullName:'Asha Rao',email:'asha@example.com',departmentId:ids.sales,roleId:ids.employeeRole,status:'ACTIVE'});
+  f.setActiveEmail('asha@example.com');
+  assert.equal(f.context.getRooms().some(r=>r.ROOM_ID===room.roomId),false);
+  assert.equal(f.context.btosCanAccessRoom_(f.context.btosCurrentEmployee_(),room.roomId),false);
+});
+
+test('revoking room view permission removes direct Drive attachment access for that role',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-1',ROOM_ID:'ROOM-1',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-1',CREATED_AT:new Date()});
+  const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='ROOMS'&&p.ACTION==='VIEW');
+  f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false);
+  assert.deepEqual(f.removedDriveShares,[{id:'FILE-1',email:'asha@example.com'}]);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getRooms(),/do not have permission/i);
 });
