@@ -274,7 +274,7 @@ function uploadCallRecording(payload) {
   var base64=String(payload.base64||'');
   if (!base64 || base64.length>8*1024*1024) throw new Error('Recording upload is empty or exceeds the 6 MB limit.');
   var mime=String(payload.mimeType||'audio/mpeg');
-  if (!/^audio\\/(mpeg|mp4|wav|ogg|webm)$/i.test(mime)) throw new Error('Unsupported recording format.');
+  if (!/^audio\/(mpeg|mp4|wav|ogg|webm)$/i.test(mime)) throw new Error('Unsupported recording format.');
   var bytes=Utilities.base64Decode(base64), blob=Utilities.newBlob(bytes,mime,btosText_(payload.fileName,150)||('call-'+call.CALL_ID));
   var file=DriveApp.getFolderById(driveId).createFile(blob);
   var id=btosId_('REC');
