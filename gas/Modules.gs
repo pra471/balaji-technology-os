@@ -403,6 +403,7 @@ function saveTask(payload) {
   var id=btosId_('TASK');
   var deadline=btosIsoDate_(payload.deadline,'task deadline',false);
   btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:departmentId,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:deadline,CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  if(assignee&&String(assignee)!==String(actor.EMPLOYEE_ID)) btosNotifyEmployee_(assignee,'New task assigned','You have been assigned: '+title+(deadline?' · Due '+deadline:''));
   btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
   return {success:true,taskId:id};
 }
@@ -478,6 +479,7 @@ function reviewLeave(requestId,status) {
   var row=btosFindById_('LEAVE_REQUESTS','REQUEST_ID',requestId); if(!row) throw new Error('Leave request not found.');
   row.STATUS=next; row.APPROVED_BY=actor;
   btosUpdateRecord_('LEAVE_REQUESTS','REQUEST_ID',requestId,row);
+  btosNotifyEmployee_(row.EMPLOYEE_ID,'Leave request '+next.toLowerCase(), 'Your leave request from '+String(row.FROM_DATE).slice(0,10)+' to '+String(row.TO_DATE).slice(0,10)+' was '+next.toLowerCase()+'.');
   btosAudit_(actor,'REVIEW','LEAVE',requestId,'Leave request '+next.toLowerCase()+'.');
   return {success:true};
 }
