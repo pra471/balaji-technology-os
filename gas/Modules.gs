@@ -483,9 +483,11 @@ function getDashboardData() {
   var expenses=isAdmin?btosRows_('EXPENSES'):[];
   var now=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   var attendance=btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;});
+  var calls=visible('CALL_LOGS','EMPLOYEE_ID');
+  var callsToday=calls.filter(function(r){return String(r.CALL_DATE).slice(0,10)===now;}).length;
   return {
     employee:employee.FULL_NAME || 'Administrator',
-    counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:leads.length,projects:projects.length,tasks:tasks.length,tasksOpen:tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length,rooms:isAdmin?btosRows_('ROOMS').length:null},
+    counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:leads.length,projects:projects.length,tasks:tasks.length,tasksOpen:tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length,callsToday:callsToday,rooms:isAdmin?btosRows_('ROOMS').length:null},
     tasks:tasks.slice(-8).reverse().map(btosSafeRecord_),
     announcements:(isAdmin||btosHasPermission_(employee,'ANNOUNCEMENTS','VIEW'))?btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_):[],
     attendance:attendance.length?btosSafeRecord_(attendance[attendance.length-1]):null,
