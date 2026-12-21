@@ -129,3 +129,15 @@ test('public login configuration never returns Firebase API credentials',()=>{
   assert.doesNotMatch(body,/apiKey:/);
   assert.doesNotMatch(body,/BTOS_FIREBASE_API_KEY:/);
 });
+
+
+test('Firebase exchange uses the Apps Script authorized domain and binds federated subject',()=>{
+  const auth=read('Auth.gs');
+  assert.match(auth,/requestUri: 'https:\/\/script\.google\.com'/);
+  assert.match(auth,/expectedFederatedId = 'https:\/\/accounts\.google\.com\/' \+ String\(claims\.sub\)/);
+});
+test('failed Google sign-in hides the consumed credential button and offers a fresh-page retry',()=>{
+  const html=read('Index.html');
+  assert.match(html,/function showAuthRetry\(\)[\s\S]*?googleButton\.style\.display='none'/);
+  assert.match(html,/window\.location\.reload\(\)/);
+});
