@@ -184,6 +184,23 @@ function btosShareRoomFile_(file,roomId) {
   });
 }
 
+/** Revokes direct Drive access when an employee loses a room-view entitlement or scope. */
+function btosRevokeRoomFileAccessForEmail_(email) {
+  var address=String(email||'').trim().toLowerCase();
+  if(!address) return;
+  var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID;}).map(function(m){return String(m.ATTACHMENT_ID);});
+  ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
+    try { DriveApp.getFileById(id).removeViewer(address); }
+    catch(error) { Logger.log('Room file access revocation skipped for '+address+': '+error.message); }
+  });
+}
+
+function btosRevokeRoomFileAccessForRole_(roleId) {
+  btosRows_('EMPLOYEES').filter(function(e){
+    return String(e.ROLE_ID)===String(roleId);
+  }).forEach(function(e){btosRevokeRoomFileAccessForEmail_(e.EMAIL);});
+}
+
 
 /** Creates restricted-by-default company Drive folders once; no public sharing is enabled. */
 function initializeBtosDriveFolders() {
