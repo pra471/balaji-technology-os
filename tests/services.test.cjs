@@ -570,7 +570,7 @@ test('ordinary employees cannot view, edit or discuss a coworker task in the sam
   const f=buildFixture(); const ids=setup(f);
   const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
   const b=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
-  f.setActiveEmail('admin@balajitechnologies.com');
+  f.setActiveEmail('admin@balajitechnologies.in');
   const task=f.context.saveTask({title:'Coworker private task',assignedTo:b.employeeId,departmentId:ids.development});
   f.setActiveEmail('asha@example.com');
   assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),false);
@@ -584,7 +584,7 @@ test('Department Managers see department tasks while normal employees see only t
   const manager=addEmployee(f,ids,'Asha Manager','asha.manager@example.com',ids.development,managerRole);
   const a=addEmployee(f,ids,'Dev One','dev.one@example.com',ids.development);
   const b=addEmployee(f,ids,'Dev Two','dev.two@example.com',ids.development);
-  f.setActiveEmail('admin@balajitechnologies.com');
+  f.setActiveEmail('admin@balajitechnologies.in');
   const task=f.context.saveTask({title:'Team task',assignedTo:b.employeeId,departmentId:ids.development});
   f.setActiveEmail('dev.one@example.com');
   assert.equal(f.context.listTasks().some(r=>r.TASK_ID===task.taskId),false);
