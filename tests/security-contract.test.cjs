@@ -68,3 +68,10 @@ test('administrator-only modules are hard-denied by role permission evaluation',
 test('browser business calls use the server-issued email-code RPC session',()=>{const ui=read('Index.html'),code=read('Code.js'),auth=read('Auth.gs');assert.match(ui,/\.btosRpc\(state\.authToken,name,args\)/);assert.match(code,/function btosRpc\(/);assert.match(auth,/function verifyBtosLoginCode\(/);});
 test('OTP limits and logout controls are defined',()=>{const auth=read('Auth.gs');assert.match(auth,/OTP_TTL_SECONDS:\s*300/);assert.match(auth,/MAX_OTP_ATTEMPTS:\s*5/);assert.match(auth,/EMAIL_REQUEST_LIMIT:\s*3/);assert.match(auth,/GLOBAL_REQUEST_LIMIT:\s*20/);assert.match(auth,/function logoutBtosSession\(/);assert.doesNotMatch(auth,/oauth2\.googleapis\.com\/tokeninfo/);});
 test('RPC identity context is restored and effective user is not used',()=>{const s=read('Security.gs'),c=read('Code.js');assert.match(s,/BTOS_REQUEST_CONTEXT_ && BTOS_REQUEST_CONTEXT_\.email/);assert.ok(c.includes('BTOS_REQUEST_CONTEXT_=previous||null'));assert.doesNotMatch(s,/Session\.getEffectiveUser\(\)\.getEmail\(\)/);});
+
+test('admin UI operations use the authenticated RPC allowlist', () => {
+  const code=read('Code.js');
+  assert.match(code,/'getAuditLogs':getAuditLogs/);
+  assert.match(code,/'setDepartmentStatus':setDepartmentStatus/);
+  assert.match(code,/'setRoleStatus':setRoleStatus/);
+});
