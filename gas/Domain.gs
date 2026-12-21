@@ -41,12 +41,26 @@ function btosValidateEmployeeInput_(input) {
     photoUrl: photoUrl
   };
 }
-function btosValidateDateRange_(fromDate, toDate) {
-  var from = new Date(fromDate);
-  var to = new Date(toDate);
-  if (!fromDate || !toDate || !Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from > to) {
-    throw new Error('Enter a valid date range.');
+function btosIsoDate_(value, fieldName, required) {
+  var text = btosText_(value, 10);
+  if (!text) {
+    if (required) throw new Error('Enter a valid ' + fieldName + '.');
+    return '';
   }
+  var match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(text);
+  if (!match) throw new Error('Enter a valid ' + fieldName + ' in YYYY-MM-DD format.');
+  var year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  if (year < 1900 || month < 1 || month > 12 || day < 1 || day > 31) throw new Error('Enter a valid ' + fieldName + '.');
+  var date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw new Error('Enter a valid ' + fieldName + '.');
+  }
+  return text;
+}
+function btosValidateDateRange_(fromDate, toDate) {
+  var from = btosIsoDate_(fromDate, 'start date', true);
+  var to = btosIsoDate_(toDate, 'end date', true);
+  if (from > to) throw new Error('Enter a valid date range.');
   return true;
 }
 function btosInvoiceTotals_(amount, gstRate) {
