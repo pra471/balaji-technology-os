@@ -36,3 +36,22 @@ test('no live database or Script ID is committed in manifest', () => {
   const manifest=read('appsscript.json');
   assert.doesNotMatch(manifest,/1AD6RInTnhDS0foyoYE2jvCAglIz7UYoorDg8rACA8GCH_XrKKQhm6937/);
 });
+
+
+test('initial administrator bootstrap is editor-only and has no hard-coded email', () => {
+  const security=read('Security.gs');
+  const code=read('Code.js');
+  assert.match(security,/function initializeBtosFoundation_\(\)/);
+  assert.match(code,/function initializeBtosSystem_\(\)/);
+  assert.doesNotMatch(security,/DEFAULT_ADMIN_EMAIL/);
+  assert.doesNotMatch(code,/function setupDatabase\(\)/);
+});
+
+test('dashboard and employee self-service endpoints check module permissions', () => {
+  const modules=read('Modules.gs');
+  assert.match(modules,/function getMyAttendance\(\)[\s\S]*?btosRequire_\('ATTENDANCE','VIEW'\)/);
+  assert.match(modules,/function checkIn\(\)[\s\S]*?btosRequire_\('ATTENDANCE','CREATE'\)/);
+  assert.match(modules,/function submitDailyReport\(payload\)[\s\S]*?btosRequire_\('DAILY_REPORTS','CREATE'\)/);
+  assert.match(modules,/function requestLeave\(payload\)[\s\S]*?btosRequire_\('LEAVE','CREATE'\)/);
+  assert.match(modules,/function getAnnouncements\(\)[\s\S]*?btosRequire_\('ANNOUNCEMENTS','VIEW'\)/);
+});
