@@ -421,3 +421,14 @@ test('revoking room view permission removes direct Drive attachment access for t
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.getRooms(),/do not have permission/i);
 });
+
+
+test('database validation catches missing required headers without rewriting the sheet',()=>{
+  const f=buildFixture(); setup(f);
+  const employees=f.db.getSheetByName('EMPLOYEES');
+  const original=employees.rows[0].slice();
+  employees.rows[0]=employees.rows[0].filter(header=>header!=='EMAIL');
+  assert.throws(()=>f.context.btosValidateDatabase_(),/EMPLOYEES: EMAIL/i);
+  assert.equal(employees.rows[0].includes('EMAIL'),false);
+  assert.equal(original.includes('EMAIL'),true);
+});
