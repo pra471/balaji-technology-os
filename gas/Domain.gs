@@ -36,7 +36,7 @@ function btosValidateEmployeeInput_(input) {
     departmentId: departmentId,
     roleId: roleId,
     designation: btosText_(input.designation, 100),
-    joiningDate: btosText_(input.joiningDate, 20),
+    joiningDate: btosIsoDate_(input.joiningDate, 'joining date', false),
     status: status,
     photoUrl: photoUrl
   };
