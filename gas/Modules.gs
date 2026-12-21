@@ -310,7 +310,9 @@ function listCallLogs() {
   return rows.slice(-250).reverse().map(btosSafeRecord_);
 }
 function uploadCallRecording(payload) {
-  var actor=btosRequire_('CALLS','CREATE'), driveId=PropertiesService.getScriptProperties().getProperty('BTOS_RECORDINGS_FOLDER_ID');
+  var actor=btosRequire_('CALLS','CREATE');
+  if(!btosHasPermission_(actor,'CALLS','VIEW')) throw new Error('Calls view permission is required to upload and retrieve recordings.');
+  var driveId=PropertiesService.getScriptProperties().getProperty('BTOS_RECORDINGS_FOLDER_ID');
   if (!driveId) throw new Error('Recordings folder is not configured. Administrator must set BTOS_RECORDINGS_FOLDER_ID.');
   var call=btosFindById_('CALL_LOGS','CALL_ID',payload.callId);
   if (!call || (!actor.IS_ADMIN && String(call.EMPLOYEE_ID)!==String(actor.EMPLOYEE_ID))) throw new Error('Call record not found or access denied.');
