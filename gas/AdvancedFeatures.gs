@@ -145,7 +145,7 @@ function approveExpense(expenseId,status) {
 function addTaskComment(taskId,comment) {
   var employee=btosRequire_('TASKS','EDIT'),task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
-  if(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID)) throw new Error('Task access denied.');
+  if(!btosCanAccessTask_(employee,task)) throw new Error('Task access denied.');
   var text=btosText_(comment,2000);if(!text) throw new Error('Comment cannot be empty.');
   var id=btosId_('TC');
   btosAppend_('TASK_COMMENTS',{COMMENT_ID:id,TASK_ID:taskId,EMPLOYEE_ID:employee.EMPLOYEE_ID,COMMENT:text,CREATED_AT:new Date()});
@@ -154,7 +154,7 @@ function addTaskComment(taskId,comment) {
 }
 function listTaskComments(taskId) {
   var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
-  if(!task||(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID))) throw new Error('Task access denied.');
+  if(!task||!btosCanAccessTask_(employee,task)) throw new Error('Task access denied.');
   return btosRows_('TASK_COMMENTS').filter(function(r){return String(r.TASK_ID)===String(taskId);}).map(btosSafeRecord_);
 }
 
