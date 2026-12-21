@@ -1,7 +1,13 @@
 /** Identity and role enforcement. Every public service checks permissions server-side. */
 function btosActiveEmail_() {
   var email = '';
-  try { email = Session.getActiveUser().getEmail(); } catch (error) {}
+  // Authenticated web-app RPCs receive a server-validated session through btosApi().
+  // The execution-scoped value is reset in finally and is never supplied by the browser.
+  if (typeof BTOS_REQUEST_ACTOR_EMAIL_ !== 'undefined' && BTOS_REQUEST_ACTOR_EMAIL_) {
+    email = BTOS_REQUEST_ACTOR_EMAIL_;
+  } else {
+    try { email = Session.getActiveUser().getEmail(); } catch (error) {}
+  }
   email = String(email || '').trim().toLowerCase();
   if (!email) throw new Error('Google identity could not be verified. Access is denied.');
   return email;
