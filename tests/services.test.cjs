@@ -65,7 +65,7 @@ function buildFixture() {
   context.Session={getActiveUser:()=>({getEmail:()=>activeEmail})};
   context.LockService={getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})};
   context.Utilities={
-    getUuid:()=> '00000000-0000-4000-8000-'+String(++uid).padStart(12,'0'),
+    getUuid:()=> String(++uid).padStart(8,'0')+'-0000-4000-8000-'+String(uid).padStart(12,'0'),
     formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
   };
   context.Logger={log:()=>{}};
