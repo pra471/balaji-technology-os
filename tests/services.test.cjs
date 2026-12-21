@@ -72,11 +72,11 @@ function buildFixture() {
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
-  return {context,db,setActiveEmail(email){activeEmail=email;}};
+  return {context,db,setActiveEmail(email){activeEmail=email;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
 }
 
 function setup(f) {
-  f.context.initializeBtosFoundation();
+  f.context.initializeBtosFoundation_();
   f.context.btosSeedSystem();
   f.context.seedBtosRoleDefaults();
   const departments=f.context.btosRows_('DEPARTMENTS');
@@ -265,4 +265,78 @@ test('task update rejects inactive assignees and allows valid status changes',()
   const updated=f.context.btosFindById_('TASKS','TASK_ID',task.taskId);
   assert.equal(updated.TITLE,'Revised task');
   assert.equal(updated.STATUS,'IN_PROGRESS');
+});
+
+
+test('first administrator is bound to the active Apps Script editor account, not a hard-coded address',()=>{
+  const f=buildFixture();
+  f.clearScriptProperty('BTOS_ADMIN_EMAIL');
+  f.setActiveEmail('owner@balajitechnologies.in');
+  const result=f.context.initializeBtosFoundation_();
+  assert.equal(result.administrator,'owner@balajitechnologies.in');
+  assert.equal(f.getScriptProperty('BTOS_ADMIN_EMAIL'),'owner@balajitechnologies.in');
+  f.setActiveEmail('employee@balajitechnologies.in');
+  assert.throws(()=>f.context.initializeBtosFoundation_(),/already configured company administrator/i);
+});
+
+test('reserved Super Administrator role cannot grant an employee administrator privileges',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const superRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Super Administrator');
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const row=f.context.btosFindById_('EMPLOYEES','EMPLOYEE_ID',employee.employeeId);
+  row.ROLE_ID=superRole.ROLE_ID;
+  f.context.btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',employee.employeeId,row);
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getEmployeeManagementData(),/administrator permission required/i);
+});
+
+test('employee dashboard respects each module view permission',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const role=f.context.saveRole({name:'Restricted Dashboard',description:'No module access'});
+  const employee=addEmployee(f,{...ids,employeeRole:role.roleId},'Asha Rao','asha@example.com',ids.development,role.roleId);
+  f.context.saveLead({companyName:'Assigned Lead',contactName:'Contact',assignedTo:employee.employeeId});
+  f.context.saveProject({projectName:'Assigned Project',clientName:'Client',projectManager:employee.employeeId});
+  f.context.saveTask({title:'Department task',assignedTo:employee.employeeId});
+  f.setActiveEmail('asha@example.com');
+  const data=f.context.getDashboardData();
+  assert.deepEqual(Array.from(data.tasks),[]);
+  assert.equal(data.counts.tasks,0);
+  assert.equal(data.counts.leads,0);
+  assert.equal(data.counts.projects,0);
+  assert.equal(data.counts.callsToday,0);
+});
+
+test('attendance, daily report, leave and announcement endpoints enforce their own permissions',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const roleId=ids.employeeRole;
+  const revoke=(moduleName,action)=>{
+    const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE===moduleName&&p.ACTION===action);
+    f.context.setRolePermission(roleId,permission.PERMISSION_ID,false);
+  };
+  revoke('ATTENDANCE','VIEW'); revoke('ATTENDANCE','CREATE');
+  revoke('DAILY_REPORTS','VIEW'); revoke('DAILY_REPORTS','CREATE');
+  revoke('LEAVE','VIEW'); revoke('LEAVE','CREATE');
+  revoke('ANNOUNCEMENTS','VIEW');
+  f.setActiveEmail('asha@example.com');
+  assert.throws(()=>f.context.getMyAttendance(),/do not have permission/i);
+  assert.throws(()=>f.context.checkIn(),/do not have permission/i);
+  assert.throws(()=>f.context.submitDailyReport({workCompleted:'Done'}),/do not have permission/i);
+  assert.throws(()=>f.context.getMyDailyReports(),/do not have permission/i);
+  assert.throws(()=>f.context.requestLeave({fromDate:'2026-12-22',toDate:'2026-12-22',reason:'Personal'}),/do not have permission/i);
+  assert.throws(()=>f.context.listLeaveRequests(),/do not have permission/i);
+  assert.throws(()=>f.context.getAnnouncements(),/do not have permission/i);
+  assert.throws(()=>f.context.getMyNotifications(),/do not have permission/i);
+});
+
+test('generic lead reader filters rows by assigned employee instead of an unrelated employee ID field',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const a=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales);
+  const b=addEmployee(f,ids,'Bala Kumar','bala@example.com',ids.sales);
+  f.context.saveLead({companyName:'Asha Lead',contactName:'One',assignedTo:a.employeeId});
+  f.context.saveLead({companyName:'Bala Lead',contactName:'Two',assignedTo:b.employeeId});
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.getModuleRows('LEADS');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].COMPANY_NAME,'Asha Lead');
 });
