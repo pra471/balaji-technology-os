@@ -207,3 +207,38 @@ test('task comments require edit permission rather than view-only permission',()
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.addTaskComment(task.taskId,'Should be rejected'),/do not have permission/i);
 });
+
+
+test('string false does not accidentally grant a role permission',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='ACCOUNTS'&&p.ACTION==='VIEW');
+  f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,'false');
+  const link=f.context.btosRows_('ROLE_PERMISSIONS').find(r=>r.ROLE_ID===ids.employeeRole&&r.PERMISSION_ID===permission.PERMISSION_ID);
+  assert.equal(link.GRANTED,false);
+});
+
+test('department rooms reject missing or inactive department IDs',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  assert.throws(()=>f.context.saveRoom({name:'Bad Department Room',accessType:'DEPARTMENT',departmentId:'MISSING'}),/active department/i);
+});
+
+test('lead assignment rejects an unknown employee identifier',()=>{
+  const f=buildFixture(); setup(f);
+  assert.throws(()=>f.context.saveLead({companyName:'Example Co',contactName:'Test',assignedTo:'EMP-UNKNOWN'}),/assigned employee must be active/i);
+});
+
+test('zero-value invoices and expenses are rejected',()=>{
+  const f=buildFixture(); setup(f);
+  assert.throws(()=>f.context.saveInvoice({clientName:'Zero Client',amount:0,gstRate:18}),/greater than zero/i);
+  assert.throws(()=>f.context.saveExpense({category:'Travel',amount:0}),/greater than zero/i);
+});
+
+test('dashboard does not disclose announcements to a role without announcement permission',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const role=f.context.saveRole({name:'No Announcement Access',description:'Restricted test role'});
+  addEmployee(f,{...ids,employeeRole:role.roleId},'Asha Rao','asha@example.com',ids.development,role.roleId);
+  f.context.publishAnnouncement({title:'Private update',message:'Visible only with announcement view permission'});
+  f.setActiveEmail('asha@example.com');
+  const dashboard=f.context.getDashboardData();
+  assert.equal(dashboard.announcements.length,0);
+});
