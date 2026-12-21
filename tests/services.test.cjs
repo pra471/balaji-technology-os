@@ -202,10 +202,8 @@ test('task comments require edit permission rather than view-only permission',()
   const f=buildFixture(); const ids=setup(f);
   const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
   const task=f.context.saveTask({title:'Read-only task',assignedTo:employee.employeeId});
-  f.setActiveEmail('asha@example.com');
   const permission=f.context.btosRows_('PERMISSIONS').find(p=>p.MODULE==='TASKS'&&p.ACTION==='EDIT');
-  const role=f.context.btosRows_('ROLES').find(r=>r.ROLE_ID===ids.employeeRole);
-  f.context.btosRows_('ROLE_PERMISSIONS');
   f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false);
+  f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.addTaskComment(task.taskId,'Should be rejected'),/do not have permission/i);
 });
