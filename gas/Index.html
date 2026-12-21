@@ -228,11 +228,13 @@ $('#notifyBtn').onclick=()=>openNotifications().catch(e=>toast(e.message,true));
 $('#themeBtn').onclick=()=>{state.theme=state.theme==='dark'?'light':'dark';document.body.dataset.theme=state.theme;localStorage.setItem('btos-theme',state.theme);};
 $('#refreshBtn').onclick=()=>renderPage();$('#menuBtn').onclick=()=>$('#sidebar').classList.toggle('open');
 function setAuthMessage(message,isError){const el=$('#authMessage');if(!el)return;el.textContent=message;el.classList.toggle('error',!!isError);}
-function showAuthRetry(){const button=$('#authRetryBtn');if(button)button.style.display='inline-flex';}
+function showAuthRetry(){const googleButton=$('#googleSignInButton');if(googleButton)googleButton.style.display='none';const button=$('#authRetryBtn');if(button)button.style.display='inline-flex';}
 $('#authRetryBtn').onclick=()=>window.location.reload();
 async function expireWorkspaceSession(){
+  const token=state.sessionToken;
   state.sessionToken=null;
   state.bootstrap=null;
+  try{if(token)await directCall('btosSignOut',token);}catch(error){}
   window.location.reload();
 }
 async function startGoogleLogin(){
