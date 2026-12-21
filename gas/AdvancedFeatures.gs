@@ -139,7 +139,7 @@ function approveExpense(expenseId,status) {
   return {success:true,status:expense.APPROVAL_STATUS};
 }
 function addTaskComment(taskId,comment) {
-  var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
+  var employee=btosRequire_('TASKS','EDIT'),task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
   if(!employee.IS_ADMIN&&String(task.ASSIGNED_TO)!==String(employee.EMPLOYEE_ID)&&String(task.DEPARTMENT_ID)!==String(employee.DEPARTMENT_ID)) throw new Error('Task access denied.');
   var text=btosText_(comment,2000);if(!text) throw new Error('Comment cannot be empty.');
