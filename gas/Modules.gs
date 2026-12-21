@@ -81,7 +81,7 @@ function getBtosBootstrap() {
   var modules = BTOS.MODULES.map(function(name) {
     var adminOnly = ['EMPLOYEES','ANALYTICS','SETTINGS'].indexOf(name) >= 0;
     var canView = employee.IS_ADMIN || (!adminOnly && btosHasPermission_(employee,name,'VIEW')) || (name === 'DASHBOARD');
-    return {id:name.toLowerCase(),name:name,canView:canView,canCreate:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'CREATE')),canEdit:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'EDIT')),canManage:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'MANAGE'))};
+    return {id:name.toLowerCase(),name:name,canView:canView,canCreate:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'CREATE')),canEdit:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'EDIT')),canManage:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'MANAGE')),canAssign:employee.IS_ADMIN||(!adminOnly&&btosHasPermission_(employee,name,'ASSIGN'))};
   });
   return {success:true,app:BTOS.APP_NAME,version:BTOS.VERSION,user:user,database:db.name,modules:modules,theme:'dark'};
 }
@@ -373,9 +373,15 @@ function listTasks() {
 function saveTask(payload) {
   var actor=btosRequire_('TASKS','CREATE'), title=btosText_(payload.title,180);
   if(!title) throw new Error('Task title is required.');
+  var canAssign=actor.IS_ADMIN||btosHasPermission_(actor,'TASKS','ASSIGN');
   var assignee=btosText_(payload.assignedTo,80);
-  if (!actor.IS_ADMIN) assignee=actor.EMPLOYEE_ID;
-  if (assignee) { var taskEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee); if(!taskEmployee||String(taskEmployee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Assigned employee must be active.'); }
+  if (!canAssign) assignee=actor.EMPLOYEE_ID;
+  var taskEmployee=null;
+  if (assignee) {
+    taskEmployee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee);
+    if(!taskEmployee||String(taskEmployee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Assigned employee must be active.');
+    if(!actor.IS_ADMIN&&String(taskEmployee.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID)) throw new Error('Department Managers can assign tasks only within their own department.');
+  }
   var projectId=btosText_(payload.projectId,80);
   if(projectId) {
     var selectedProject=btosFindById_('PROJECTS','PROJECT_ID',projectId);
@@ -383,7 +389,9 @@ function saveTask(payload) {
     if(!actor.IS_ADMIN&&String(selectedProject.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You can only link tasks to your own projects.');
   }
   var departmentId=actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID;
+  if(!departmentId&&taskEmployee) departmentId=String(taskEmployee.DEPARTMENT_ID||'');
   if(departmentId&&!btosRows_('DEPARTMENTS').some(function(d){return String(d.DEPARTMENT_ID)===departmentId&&String(d.STATUS).toUpperCase()==='ACTIVE';})) throw new Error('Selected department must be active.');
+  if(!actor.IS_ADMIN&&String(departmentId)!==String(actor.DEPARTMENT_ID)) throw new Error('Tasks must stay within your own department.');
   var id=btosId_('TASK');
   btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:btosText_(payload.deadline,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
