@@ -1,0 +1,490 @@
+/** Public server-side services. Never trust client-supplied identity or role data. */
+
+function btosSeedSystem() {
+  var actor = btosRequireAdmin_();
+  return btosWithLock_(function() {
+    var departmentSeeds = [
+      ['Client Data Collection','Client research, enrichment and data collection'],
+      ['Sales & Calling','Outbound calling, qualification and follow-up'],
+      ['Development','Product engineering and delivery'],
+      ['Accounts','Invoices, payments and expenses'],
+      ['Administration','Company operations and administration']
+    ];
+    var roleSeeds = [
+      ['Super Administrator','Full company-wide access',true],
+      ['Department Manager','Manage assigned department',true],
+      ['Employee','Standard employee access',true]
+    ];
+    departmentSeeds.forEach(function(seed) {
+      var exists = btosRows_('DEPARTMENTS').some(function(r) { return String(r.DEPARTMENT_NAME).toLowerCase() === seed[0].toLowerCase(); });
+      if (!exists) btosAppend_('DEPARTMENTS',{DEPARTMENT_ID:btosId_('DEPT'),DEPARTMENT_NAME:seed[0],DESCRIPTION:seed[1],STATUS:'ACTIVE',CREATED_AT:new Date()});
+    });
+    roleSeeds.forEach(function(seed) {
+      var exists = btosRows_('ROLES').some(function(r) { return String(r.ROLE_NAME).toLowerCase() === seed[0].toLowerCase(); });
+      if (!exists) btosAppend_('ROLES',{ROLE_ID:btosId_('ROLE'),ROLE_NAME:seed[0],DESCRIPTION:seed[1],IS_SYSTEM_ROLE:seed[2],STATUS:'ACTIVE',CREATED_AT:new Date()});
+    });
+    var permissionRows = btosRows_('PERMISSIONS');
+    BTOS.MODULES.filter(function(m) { return m !== 'DASHBOARD'; }).forEach(function(moduleName) {
+      BTOS.ACTIONS.forEach(function(action) {
+        var exists = permissionRows.some(function(p) { return String(p.MODULE).toUpperCase() === moduleName && String(p.ACTION).toUpperCase() === action; });
+        if (!exists) btosAppend_('PERMISSIONS',{PERMISSION_ID:btosId_('PERM'),MODULE:moduleName,ACTION:action,DESCRIPTION:action + ' ' + moduleName.toLowerCase()});
+      });
+    });
+    var role = btosRows_('ROLES').filter(function(r) { return String(r.ROLE_NAME).toLowerCase() === 'super administrator'; })[0];
+    var permissions = btosRows_('PERMISSIONS');
+    var links = btosRows_('ROLE_PERMISSIONS');
+    permissions.forEach(function(p) {
+      if (!links.some(function(link) { return String(link.ROLE_ID) === String(role.ROLE_ID) && String(link.PERMISSION_ID) === String(p.PERMISSION_ID); })) {
+        btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:role.ROLE_ID,PERMISSION_ID:p.PERMISSION_ID,GRANTED:true});
+      }
+    });
+    btosEnsureEmployeePhotoColumn_();
+    btosAudit_(actor,'SEED','SETTINGS','DEFAULTS','Checked default departments, roles and permissions.');
+    return {success:true,departments:btosRows_('DEPARTMENTS').length,roles:btosRows_('ROLES').length,permissions:btosRows_('PERMISSIONS').length};
+  });
+}
+
+function btosSafeRecord_(row) {
+  var out = {};
+  Object.keys(row || {}).forEach(function(key) {
+    var value = row[key];
+    out[key] = value instanceof Date ? Utilities.formatDate(value,BTOS.TIME_ZONE,'yyyy-MM-dd') : value;
+  });
+  return out;
+}
+function btosPageRows_(name, page, pageSize, filterFn) {
+  var p = Math.max(1,Number(page) || 1);
+  var size = Math.min(100,Math.max(1,Number(pageSize) || 50));
+  var rows = btosRows_(name);
+  if (filterFn) rows = rows.filter(filterFn);
+  return {items:rows.slice((p-1)*size,p*size).map(btosSafeRecord_),total:rows.length,page:p,pageSize:size};
+}
+function btosFindById_(name, idColumn, id) {
+  return btosRows_(name).filter(function(row) { return String(row[idColumn]) === String(id); })[0] || null;
+}
+function btosUpdateStatus_(sheetName,idColumn,id,statusColumn,statusValue) {
+  var sheet = getBtosSheet_(sheetName), headers = btosHeaders_(sheet);
+  var idIndex = headers.indexOf(idColumn), statusIndex = headers.indexOf(statusColumn);
+  if (idIndex < 0 || statusIndex < 0) throw new Error('Invalid sheet schema.');
+  var last = sheet.getLastRow();
+  if (last < 2) throw new Error('Record not found.');
+  var ids = sheet.getRange(2,idIndex+1,last-1,1).getDisplayValues().flat();
+  var offset = ids.indexOf(String(id));
+  if (offset < 0) throw new Error('Record not found.');
+  sheet.getRange(offset+2,statusIndex+1).setValue(statusValue);
+}
+
+function getBtosBootstrap() {
+  var employee = btosCurrentEmployee_();
+  var db = btosValidateDatabase_();
+  var user = {email:employee.EMAIL || employee.EMAIL, name:employee.FULL_NAME || 'Administrator', employeeId:employee.EMPLOYEE_ID, isAdmin:!!employee.IS_ADMIN, departmentId:employee.DEPARTMENT_ID || ''};
+  var modules = BTOS.MODULES.map(function(name) {
+    var canView = employee.IS_ADMIN || btosHasPermission_(employee,name,'VIEW') || (name === 'DASHBOARD');
+    return {id:name.toLowerCase(),name:name,canView:canView};
+  });
+  return {success:true,app:BTOS.APP_NAME,version:BTOS.VERSION,user:user,database:db.name,modules:modules,theme:'dark'};
+}
+
+/* EMPLOYEES, DEPARTMENTS, ROLES AND PERMISSIONS */
+function getEmployeeManagementData() {
+  var actor = btosRequireAdmin_();
+  btosEnsureEmployeePhotoColumn_();
+  return {
+    success:true,actor:actor,
+    employees:btosRows_('EMPLOYEES').map(btosSafeRecord_),
+    departments:btosRows_('DEPARTMENTS').map(btosSafeRecord_),
+    roles:btosRows_('ROLES').map(btosSafeRecord_),
+    permissions:btosRows_('PERMISSIONS').map(btosSafeRecord_),
+    rolePermissions:btosRows_('ROLE_PERMISSIONS').map(btosSafeRecord_)
+  };
+}
+function saveEmployee(payload) {
+  var actor = btosRequireAdmin_();
+  var input = btosValidateEmployeeInput_(payload);
+  var departments = btosRows_('DEPARTMENTS'), roles = btosRows_('ROLES');
+  if (!departments.some(function(d) { return String(d.DEPARTMENT_ID) === input.departmentId && String(d.STATUS).toUpperCase() === 'ACTIVE'; })) throw new Error('Select an active department.');
+  if (!roles.some(function(r) { return String(r.ROLE_ID) === input.roleId && String(r.STATUS).toUpperCase() === 'ACTIVE'; })) throw new Error('Select an active role.');
+  return btosWithLock_(function() {
+    btosEnsureEmployeePhotoColumn_();
+    var all = btosRows_('EMPLOYEES');
+    var id = btosText_(payload.employeeId,80);
+    var duplicate = all.some(function(row) { return String(row.EMAIL).toLowerCase() === input.email && String(row.EMPLOYEE_ID) !== id; });
+    if (duplicate) throw new Error('An employee with this email already exists.');
+    var old = id ? btosFindById_('EMPLOYEES','EMPLOYEE_ID',id) : null;
+    if (id && !old) throw new Error('Employee record not found.');
+    id = id || btosId_('EMP');
+    var record = {
+      EMPLOYEE_ID:id,FULL_NAME:input.fullName,EMAIL:input.email,PHONE:input.phone,
+      DEPARTMENT_ID:input.departmentId,ROLE_ID:input.roleId,DESIGNATION:input.designation,
+      JOINING_DATE:input.joiningDate,STATUS:input.status,CREATED_AT:old ? old.CREATED_AT : new Date(),
+      CREATED_BY:old ? old.CREATED_BY : actor,PROFILE_PHOTO_URL:input.photoUrl
+    };
+    if (old) btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',id,record); else btosAppend_('EMPLOYEES',record);
+    btosAudit_(actor,old?'UPDATE':'CREATE','EMPLOYEES',id,'Employee profile saved: '+input.email);
+    return {success:true,employeeId:id};
+  });
+}
+function btosUpdateRecord_(sheetName,idColumn,id,record) {
+  var sheet=getBtosSheet_(sheetName),headers=btosHeaders_(sheet),idx=headers.indexOf(idColumn);
+  if (idx<0) throw new Error('Invalid schema.');
+  var values=sheet.getRange(2,idx+1,Math.max(0,sheet.getLastRow()-1),1).getDisplayValues().flat();
+  var offset=values.indexOf(String(id));
+  if (offset<0) throw new Error('Record not found.');
+  sheet.getRange(offset+2,1,1,headers.length).setValues([headers.map(function(h){return record[h]===undefined?'':record[h];})]);
+}
+function setEmployeeStatus(employeeId,status) {
+  var actor=btosRequireAdmin_(),id=btosText_(employeeId,80);
+  var next=btosEnum_(status,['ACTIVE','INACTIVE'],'employee status');
+  if (!id || id==='ADMIN') throw new Error('Invalid employee identifier.');
+  btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
+  btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next);
+  return {success:true,status:next};
+}
+function saveDepartment(payload) {
+  var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,500);
+  if (!name) throw new Error('Department name is required.');
+  if (btosRows_('DEPARTMENTS').some(function(r){return String(r.DEPARTMENT_NAME).toLowerCase()===name.toLowerCase();})) throw new Error('Department already exists.');
+  var id=btosId_('DEPT');
+  btosAppend_('DEPARTMENTS',{DEPARTMENT_ID:id,DEPARTMENT_NAME:name,DESCRIPTION:description,STATUS:'ACTIVE',CREATED_AT:new Date()});
+  btosAudit_(actor,'CREATE','DEPARTMENTS',id,'Department created: '+name);
+  return {success:true,departmentId:id};
+}
+function saveRole(payload) {
+  var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,500);
+  if (!name) throw new Error('Role name is required.');
+  if (btosRows_('ROLES').some(function(r){return String(r.ROLE_NAME).toLowerCase()===name.toLowerCase();})) throw new Error('Role already exists.');
+  var id=btosId_('ROLE');
+  btosAppend_('ROLES',{ROLE_ID:id,ROLE_NAME:name,DESCRIPTION:description,IS_SYSTEM_ROLE:false,STATUS:'ACTIVE',CREATED_AT:new Date()});
+  btosAudit_(actor,'CREATE','ROLES',id,'Role created: '+name);
+  return {success:true,roleId:id};
+}
+function setRolePermission(roleId,permissionId,granted) {
+  var actor=btosRequireAdmin_(), role=btosFindById_('ROLES','ROLE_ID',roleId), permission=btosFindById_('PERMISSIONS','PERMISSION_ID',permissionId);
+  if (!role || !permission) throw new Error('Role or permission not found.');
+  if (String(role.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('Super Administrator permissions cannot be reduced here.');
+  var sheet=getBtosSheet_('ROLE_PERMISSIONS'), existing=btosRows_('ROLE_PERMISSIONS').filter(function(r){return String(r.ROLE_ID)===String(roleId)&&String(r.PERMISSION_ID)===String(permissionId);})[0];
+  if (existing) { existing.GRANTED=!!granted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
+  else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:!!granted});
+  btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+!!granted);
+  return {success:true};
+}
+
+/* PRIVATE DEPARTMENT ROOMS */
+function getRooms() {
+  var employee=btosRequire_('ROOMS','VIEW'), all=btosRows_('ROOMS');
+  if (employee.IS_ADMIN) return all.map(btosSafeRecord_);
+  var memberships=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
+  var ids=memberships.map(function(m){return String(m.ROOM_ID);});
+  return all.filter(function(room){return ids.indexOf(String(room.ROOM_ID))>=0 && String(room.STATUS).toUpperCase()==='ACTIVE';}).map(btosSafeRecord_);
+}
+function saveRoom(payload) {
+  var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,1000);
+  var access=btosEnum_(payload && payload.accessType || 'PRIVATE',['PRIVATE','DEPARTMENT','COMPANY'],'room access type');
+  var departmentId=btosText_(payload && payload.departmentId,80);
+  if (!name) throw new Error('Room name is required.');
+  if (access==='DEPARTMENT' && !departmentId) throw new Error('Department is required for a department room.');
+  var id=btosId_('ROOM');
+  btosAppend_('ROOMS',{ROOM_ID:id,ROOM_NAME:name,DESCRIPTION:description,ACCESS_TYPE:access,STATUS:'ACTIVE',CREATED_AT:new Date(),CREATED_BY:actor});
+  if (access==='DEPARTMENT') {
+    btosRows_('EMPLOYEES').filter(function(e){return String(e.DEPARTMENT_ID)===departmentId&&String(e.STATUS).toUpperCase()==='ACTIVE';}).forEach(function(e){btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:id,EMPLOYEE_ID:e.EMPLOYEE_ID,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});});
+  }
+  btosAudit_(actor,'CREATE','ROOMS',id,'Room created: '+name);
+  return {success:true,roomId:id};
+}
+function addRoomMember(roomId,employeeId) {
+  var actor=btosRequireAdmin_(), room=btosFindById_('ROOMS','ROOM_ID',roomId), employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
+  if (!room || !employee || String(employee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room and employee are required.');
+  var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId);})[0];
+  if (membership) { membership.STATUS='ACTIVE'; btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership); }
+  else btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:roomId,EMPLOYEE_ID:employeeId,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});
+  btosAudit_(actor,'ADD_MEMBER','ROOMS',roomId,'Room member added: '+employee.EMAIL);
+  return {success:true};
+}
+function btosCanAccessRoom_(employee,roomId) {
+  if (employee.IS_ADMIN) return true;
+  var room=btosFindById_('ROOMS','ROOM_ID',roomId);
+  if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
+  if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
+  if (String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT' && employee.DEPARTMENT_ID) {
+    var memberships=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
+    if (memberships.length) return true;
+  }
+  return btosRows_('ROOM_MEMBERS').some(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
+}
+function getRoomMessages(roomId) {
+  var employee=btosRequire_('ROOMS','VIEW');
+  if (!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
+  return btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).slice(-100).map(btosSafeRecord_);
+}
+function postRoomMessage(roomId,message) {
+  var employee=btosRequire_('ROOMS','CREATE');
+  if (!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
+  var text=btosText_(message,4000); if (!text) throw new Error('Message cannot be empty.');
+  var id=btosId_('MSG');
+  btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:text,ATTACHMENT_ID:'',CREATED_AT:new Date()});
+  return {success:true,messageId:id};
+}
+function createRoomMeeting(payload) {
+  var actor=btosCurrentEmployee_(), roomId=btosText_(payload && payload.roomId,80);
+  if (!btosCanAccessRoom_(actor,roomId) || !btosHasPermission_(actor,'ROOMS','CREATE')) throw new Error('Room access required.');
+  var title=btosText_(payload.title,150), link=btosText_(payload.meetLink,500);
+  if (!title || !/^https:\/\/meet\.google\.com\//i.test(link)) throw new Error('Provide a valid Google Meet link.');
+  var id=btosId_('MEET');
+  btosAppend_('MEETINGS',{MEETING_ID:id,ROOM_ID:roomId,TITLE:title,AGENDA:btosText_(payload.agenda,2000),MEET_LINK:link,START_TIME:payload.startTime || '',END_TIME:payload.endTime || '',CREATED_BY:actor.EMAIL,STATUS:'SCHEDULED'});
+  btosAudit_(actor.EMAIL,'CREATE','MEETINGS',id,'Meeting created: '+title);
+  return {success:true,meetingId:id};
+}
+
+/* LEADS, CALLING AND RECORDINGS */
+function getLeads() {
+  var employee=btosRequire_('LEADS','VIEW');
+  var rows=btosRows_('LEADS');
+  if (!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID);});
+  return rows.map(btosSafeRecord_);
+}
+function saveLead(payload) {
+  var actor=btosRequire_('LEADS','CREATE');
+  var company=btosText_(payload.companyName,150), contact=btosText_(payload.contactName,120);
+  if (!company || !contact) throw new Error('Company and contact name are required.');
+  var status=btosEnum_(payload.status || 'NEW',['NEW','CONTACTED','QUALIFIED','PROPOSAL','WON','LOST'],'lead status');
+  var id=btosId_('LEAD');
+  btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:actor.IS_ADMIN?btosText_(payload.assignedTo,80):actor.EMPLOYEE_ID,STATUS:status,FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  btosAudit_(actor.EMAIL,'CREATE','LEADS',id,'Lead created: '+company);
+  return {success:true,leadId:id};
+}
+function logCall(payload) {
+  var actor=btosRequire_('CALLS','CREATE'), lead=btosFindById_('LEADS','LEAD_ID',payload.leadId);
+  if (!lead) throw new Error('Lead not found.');
+  if (!actor.IS_ADMIN && String(lead.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot log calls for another employee’s lead.');
+  var id=btosId_('CALL');
+  btosAppend_('CALL_LOGS',{CALL_ID:id,LEAD_ID:payload.leadId,EMPLOYEE_ID:actor.EMPLOYEE_ID,CALL_DATE:new Date(),DURATION:Math.max(0,Number(payload.duration)||0),OUTCOME:btosText_(payload.outcome,80),REMARKS:btosText_(payload.remarks,2000),FOLLOW_UP_DATE:btosText_(payload.followUpDate,20),CREATED_AT:new Date()});
+  btosAudit_(actor.EMAIL,'CREATE','CALLS',id,'Call logged for lead '+payload.leadId);
+  return {success:true,callId:id};
+}
+function listCallLogs() {
+  var actor=btosRequire_('CALLS','VIEW'), rows=btosRows_('CALL_LOGS');
+  if (!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
+  return rows.slice(-250).reverse().map(btosSafeRecord_);
+}
+function uploadCallRecording(payload) {
+  var actor=btosRequire_('CALLS','CREATE'), driveId=PropertiesService.getScriptProperties().getProperty('BTOS_RECORDINGS_FOLDER_ID');
+  if (!driveId) throw new Error('Recordings folder is not configured. Administrator must set BTOS_RECORDINGS_FOLDER_ID.');
+  var call=btosFindById_('CALL_LOGS','CALL_ID',payload.callId);
+  if (!call || (!actor.IS_ADMIN && String(call.EMPLOYEE_ID)!==String(actor.EMPLOYEE_ID))) throw new Error('Call record not found or access denied.');
+  var base64=String(payload.base64||'');
+  if (!base64 || base64.length>8*1024*1024) throw new Error('Recording upload is empty or exceeds the 6 MB limit.');
+  var mime=String(payload.mimeType||'audio/mpeg');
+  if (!/^audio\\/(mpeg|mp4|wav|ogg|webm)$/i.test(mime)) throw new Error('Unsupported recording format.');
+  var bytes=Utilities.base64Decode(base64), blob=Utilities.newBlob(bytes,mime,btosText_(payload.fileName,150)||('call-'+call.CALL_ID));
+  var file=DriveApp.getFolderById(driveId).createFile(blob);
+  var id=btosId_('REC');
+  btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:call.CALL_ID,LEAD_ID:call.LEAD_ID,EMPLOYEE_ID:actor.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+  btosAudit_(actor.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded to configured company Drive folder.');
+  return {success:true,recordingId:id};
+}
+function listRecordings() {
+  var actor=btosRequire_('CALLS','VIEW'), rows=btosRows_('RECORDINGS');
+  if (!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
+  return rows.map(function(r){return {RECORDING_ID:r.RECORDING_ID,CALL_ID:r.CALL_ID,FILE_NAME:r.FILE_NAME,UPLOADED_AT:r.UPLOADED_AT,REVIEW_STATUS:r.REVIEW_STATUS};});
+}
+function reviewRecording(recordingId,status,notes) {
+  var actor=btosRequireAdmin_(), next=btosEnum_(status,['REVIEWED','NEEDS_FOLLOWUP'],'recording review status');
+  var rec=btosFindById_('RECORDINGS','RECORDING_ID',recordingId); if(!rec) throw new Error('Recording not found.');
+  rec.REVIEW_STATUS=next; btosUpdateRecord_('RECORDINGS','RECORDING_ID',recordingId,rec);
+  btosAudit_(actor,'REVIEW','RECORDINGS',recordingId,btosText_(notes,1000));
+  return {success:true};
+}
+
+/* PROJECTS AND TASKS */
+function listProjects() {
+  var employee=btosRequire_('PROJECTS','VIEW'), rows=btosRows_('PROJECTS');
+  if (!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.PROJECT_MANAGER)===String(employee.EMPLOYEE_ID);});
+  return rows.map(btosSafeRecord_);
+}
+function saveProject(payload) {
+  var actor=btosRequire_('PROJECTS','CREATE'), name=btosText_(payload.projectName,150), client=btosText_(payload.clientName,150);
+  if(!name) throw new Error('Project name is required.');
+  var id=btosId_('PROJ');
+  btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:actor.IS_ADMIN?btosText_(payload.projectManager,80):actor.EMPLOYEE_ID,START_DATE:btosText_(payload.startDate,20),DEADLINE:btosText_(payload.deadline,20),STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
+  btosAudit_(actor.EMAIL,'CREATE','PROJECTS',id,'Project created: '+name);
+  return {success:true,projectId:id};
+}
+function listTasks() {
+  var employee=btosRequire_('TASKS','VIEW'), rows=btosRows_('TASKS');
+  if (!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);});
+  return rows.map(btosSafeRecord_);
+}
+function saveTask(payload) {
+  var actor=btosRequire_('TASKS','CREATE'), title=btosText_(payload.title,180);
+  if(!title) throw new Error('Task title is required.');
+  var assignee=btosText_(payload.assignedTo,80);
+  if (!actor.IS_ADMIN) assignee=actor.EMPLOYEE_ID;
+  if (assignee && !btosFindById_('EMPLOYEES','EMPLOYEE_ID',assignee)) throw new Error('Assigned employee not found.');
+  var id=btosId_('TASK');
+  btosAppend_('TASKS',{TASK_ID:id,TITLE:title,DESCRIPTION:btosText_(payload.description,3000),ASSIGNED_TO:assignee,DEPARTMENT_ID:actor.IS_ADMIN?btosText_(payload.departmentId,80):actor.DEPARTMENT_ID,PROJECT_ID:btosText_(payload.projectId,80),PRIORITY:btosEnum_(payload.priority||'MEDIUM',['LOW','MEDIUM','HIGH','URGENT'],'task priority'),STATUS:btosEnum_(payload.status||'TODO',['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status'),DEADLINE:btosText_(payload.deadline,20),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
+  btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
+  return {success:true,taskId:id};
+}
+function updateTaskStatus(taskId,status) {
+  var actor=btosRequire_('TASKS','EDIT'), task=btosFindById_('TASKS','TASK_ID',taskId);
+  if(!task) throw new Error('Task not found.');
+  if(!actor.IS_ADMIN && String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You can only update your own assigned tasks.');
+  task.STATUS=btosEnum_(status,['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status');
+  btosUpdateRecord_('TASKS','TASK_ID',taskId,task);
+  btosAudit_(actor.EMAIL,'STATUS_CHANGE','TASKS',taskId,'Task status changed to '+task.STATUS);
+  return {success:true,status:task.STATUS};
+}
+
+/* ATTENDANCE, DAILY REPORTS AND LEAVE */
+function getMyAttendance() {
+  var employee=btosCurrentEmployee_();
+  return btosRows_('ATTENDANCE').filter(function(r){return employee.IS_ADMIN?true:String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).slice(-100).reverse().map(btosSafeRecord_);
+}
+function checkIn() {
+  var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;});
+  if(duplicate) throw new Error('You already have an open attendance session today.');
+  var id=btosId_('ATT');
+  btosAppend_('ATTENDANCE',{ATTENDANCE_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,CHECK_IN:new Date(),CHECK_OUT:'',WORK_DURATION:'',STATUS:'PRESENT',DATE:today});
+  btosAudit_(employee.EMAIL,'CHECK_IN','ATTENDANCE',id,'Attendance check-in recorded.');
+  return {success:true,attendanceId:id};
+}
+function checkOut() {
+  var employee=btosCurrentEmployee_(), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;}).pop();
+  if(!record) throw new Error('No open attendance session was found.');
+  record.CHECK_OUT=new Date();
+  var start=new Date(record.CHECK_IN), hours=Math.max(0,(record.CHECK_OUT-start)/3600000);
+  record.WORK_DURATION=Math.round(hours*100)/100;
+  btosUpdateRecord_('ATTENDANCE','ATTENDANCE_ID',record.ATTENDANCE_ID,record);
+  btosAudit_(employee.EMAIL,'CHECK_OUT','ATTENDANCE',record.ATTENDANCE_ID,'Attendance check-out recorded.');
+  return {success:true,workDuration:record.WORK_DURATION};
+}
+function submitDailyReport(payload) {
+  var employee=btosCurrentEmployee_(), id=btosId_('REPORT');
+  var work=btosText_(payload.workCompleted,3000); if(!work) throw new Error('Work completed is required.');
+  btosAppend_('DAILY_REPORTS',{REPORT_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,REPORT_DATE:Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),WORK_COMPLETED:work,CHALLENGES:btosText_(payload.challenges,2000),NEXT_DAY_PLAN:btosText_(payload.nextDayPlan,2000),SUBMITTED_AT:new Date()});
+  btosAudit_(employee.EMAIL,'CREATE','DAILY_REPORTS',id,'Daily report submitted.');
+  return {success:true,reportId:id};
+}
+function requestLeave(payload) {
+  var employee=btosCurrentEmployee_(); btosValidateDateRange_(payload.fromDate,payload.toDate);
+  var id=btosId_('LEAVE');
+  btosAppend_('LEAVE_REQUESTS',{REQUEST_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,FROM_DATE:payload.fromDate,TO_DATE:payload.toDate,REASON:btosText_(payload.reason,1500),STATUS:'PENDING',APPROVED_BY:'',CREATED_AT:new Date()});
+  btosAudit_(employee.EMAIL,'CREATE','LEAVE',id,'Leave request submitted.');
+  return {success:true,requestId:id};
+}
+function reviewLeave(requestId,status) {
+  var actor=btosRequireAdmin_(), next=btosEnum_(status,['APPROVED','REJECTED'],'leave status');
+  var row=btosFindById_('LEAVE_REQUESTS','REQUEST_ID',requestId); if(!row) throw new Error('Leave request not found.');
+  row.STATUS=next; row.APPROVED_BY=actor;
+  btosUpdateRecord_('LEAVE_REQUESTS','REQUEST_ID',requestId,row);
+  btosAudit_(actor,'REVIEW','LEAVE',requestId,'Leave request '+next.toLowerCase()+'.');
+  return {success:true};
+}
+function listLeaveRequests() {
+  var actor=btosCurrentEmployee_(), rows=btosRows_('LEAVE_REQUESTS');
+  if(!actor.IS_ADMIN) rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(actor.EMPLOYEE_ID);});
+  return rows.map(btosSafeRecord_);
+}
+
+/* ACCOUNTS */
+function saveInvoice(payload) {
+  var actor=btosRequire_('ACCOUNTS','CREATE'), totals=btosInvoiceTotals_(payload.amount,payload.gstRate||0), id=btosId_('INV');
+  var client=btosText_(payload.clientName,150); if(!client) throw new Error('Client name is required.');
+  btosAppend_('INVOICES',{INVOICE_ID:id,CLIENT_NAME:client,PROJECT_ID:btosText_(payload.projectId,80),AMOUNT:totals.amount,GST_AMOUNT:totals.gstAmount,TOTAL_AMOUNT:totals.totalAmount,ISSUE_DATE:btosText_(payload.issueDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),DUE_DATE:btosText_(payload.dueDate,20),STATUS:'UNPAID'});
+  btosAudit_(actor.EMAIL,'CREATE','INVOICES',id,'Invoice created for '+client);
+  return {success:true,invoiceId:id,totals:totals};
+}
+function recordPayment(payload) {
+  var actor=btosRequire_('ACCOUNTS','CREATE'), invoice=btosFindById_('INVOICES','INVOICE_ID',payload.invoiceId);
+  if(!invoice) throw new Error('Invoice not found.');
+  var amount=btosMoney_(payload.amount,'payment amount'); if(amount<=0) throw new Error('Payment amount must be greater than zero.');
+  var id=btosId_('PAY');
+  btosAppend_('PAYMENTS',{PAYMENT_ID:id,INVOICE_ID:payload.invoiceId,AMOUNT:amount,PAYMENT_DATE:btosText_(payload.paymentDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),PAYMENT_METHOD:btosText_(payload.paymentMethod,50),REFERENCE:btosText_(payload.reference,150),STATUS:'RECORDED'});
+  var paid=btosRows_('PAYMENTS').filter(function(r){return String(r.INVOICE_ID)===String(payload.invoiceId);}).reduce(function(sum,r){return sum+Number(r.AMOUNT||0);},0);
+  invoice.STATUS=paid>=Number(invoice.TOTAL_AMOUNT)?'PAID':'PARTIAL';
+  btosUpdateRecord_('INVOICES','INVOICE_ID',payload.invoiceId,invoice);
+  btosAudit_(actor.EMAIL,'CREATE','PAYMENTS',id,'Payment recorded against invoice '+payload.invoiceId);
+  return {success:true,paymentId:id,invoiceStatus:invoice.STATUS};
+}
+function saveExpense(payload) {
+  var actor=btosRequire_('ACCOUNTS','CREATE'), amount=btosMoney_(payload.amount,'expense amount');
+  var id=btosId_('EXP');
+  btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:btosText_(payload.category,100),DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:btosText_(payload.expenseDate,20)||Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
+  btosAudit_(actor.EMAIL,'CREATE','EXPENSES',id,'Expense recorded.');
+  return {success:true,expenseId:id};
+}
+function getAccountsData() {
+  btosRequire_('ACCOUNTS','VIEW');
+  return {invoices:btosRows_('INVOICES').map(btosSafeRecord_),payments:btosRows_('PAYMENTS').map(btosSafeRecord_),expenses:btosRows_('EXPENSES').map(btosSafeRecord_)};
+}
+
+/* ANNOUNCEMENTS AND NOTIFICATIONS */
+function publishAnnouncement(payload) {
+  var actor=btosRequireAdmin_(), title=btosText_(payload.title,160), message=btosText_(payload.message,4000);
+  if(!title||!message) throw new Error('Announcement title and message are required.');
+  var id=btosId_('ANN');
+  btosAppend_('ANNOUNCEMENTS',{ANNOUNCEMENT_ID:id,TITLE:title,MESSAGE:message,CREATED_BY:actor,CREATED_AT:new Date(),STATUS:'PUBLISHED'});
+  btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).forEach(function(e){btosAppend_('NOTIFICATIONS',{NOTIFICATION_ID:btosId_('NOT'),EMPLOYEE_ID:e.EMPLOYEE_ID,TITLE:title,MESSAGE:message,IS_READ:false,CREATED_AT:new Date()});});
+  btosAudit_(actor,'PUBLISH','ANNOUNCEMENTS',id,'Company announcement published.');
+  return {success:true,announcementId:id};
+}
+function getAnnouncements() {
+  btosCurrentEmployee_();
+  return btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).reverse().map(btosSafeRecord_);
+}
+function getMyNotifications() {
+  var employee=btosCurrentEmployee_();
+  return btosRows_('NOTIFICATIONS').filter(function(n){return String(n.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).reverse().slice(0,100).map(btosSafeRecord_);
+}
+function markNotificationRead(notificationId) {
+  var employee=btosCurrentEmployee_(), row=btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notificationId);
+  if(!row||String(row.EMPLOYEE_ID)!==String(employee.EMPLOYEE_ID)) throw new Error('Notification not found.');
+  row.IS_READ=true; btosUpdateRecord_('NOTIFICATIONS','NOTIFICATION_ID',notificationId,row);
+  return {success:true};
+}
+
+/* DASHBOARD AND ANALYTICS */
+function getDashboardData() {
+  var employee=btosCurrentEmployee_(), isAdmin=!!employee.IS_ADMIN;
+  function visible(name, field) {
+    var rows=btosRows_(name);
+    if(isAdmin) return rows;
+    return rows.filter(function(r){return String(r[field]||'')===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID||'')===String(employee.DEPARTMENT_ID||'');});
+  }
+  var tasks=visible('TASKS','ASSIGNED_TO'), leads=visible('LEADS','ASSIGNED_TO'), projects=visible('PROJECTS','PROJECT_MANAGER');
+  var invoices=isAdmin?btosRows_('INVOICES'):[];
+  var expenses=isAdmin?btosRows_('EXPENSES'):[];
+  var now=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
+  var attendance=btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;});
+  return {
+    employee:employee.FULL_NAME || 'Administrator',
+    counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:leads.length,projects:projects.length,tasks:tasks.length,tasksOpen:tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length,rooms:isAdmin?btosRows_('ROOMS').length:null},
+    tasks:tasks.slice(-8).reverse().map(btosSafeRecord_),
+    announcements:btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_),
+    attendance:attendance.length?btosSafeRecord_(attendance[attendance.length-1]):null,
+    finance:isAdmin?{invoiced:invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0),expenses:expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0)}:null
+  };
+}
+function getAnalyticsData() {
+  var actor=btosRequire_('ANALYTICS','VIEW');
+  if(!actor.IS_ADMIN) throw new Error('Company-wide analytics is restricted to administrators.');
+  var tasks=btosRows_('TASKS'), leads=btosRows_('LEADS'), attendance=btosRows_('ATTENDANCE'), invoices=btosRows_('INVOICES'), expenses=btosRows_('EXPENSES');
+  var byStatus={}; tasks.forEach(function(t){var key=String(t.STATUS||'UNKNOWN');byStatus[key]=(byStatus[key]||0)+1;});
+  var byLeadStatus={}; leads.forEach(function(l){var key=String(l.STATUS||'UNKNOWN');byLeadStatus[key]=(byLeadStatus[key]||0)+1;});
+  return {employees:btosRows_('EMPLOYEES').length,taskCount:tasks.length,taskStatus:byStatus,leadStatus:byLeadStatus,attendanceRows:attendance.length,invoiced:invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0),paid:btosRows_('PAYMENTS').reduce(function(s,r){return s+Number(r.AMOUNT||0);},0),expenses:expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0)};
+}
+
+/* Generic read API for modules with defined access policy. */
+function getModuleRows(moduleName) {
+  var map={LEADS:'LEADS',CALLS:'CALL_LOGS',PROJECTS:'PROJECTS',TASKS:'TASKS',ATTENDANCE:'ATTENDANCE',ANNOUNCEMENTS:'ANNOUNCEMENTS',ROOMS:'ROOMS'};
+  var module=btosEnum_(moduleName,Object.keys(map),'module');
+  var employee=btosRequire_(module,'VIEW'), rows=btosRows_(map[module]);
+  if(employee.IS_ADMIN) return rows.map(btosSafeRecord_);
+  var field=module==='CALLS'?'EMPLOYEE_ID':module==='TASKS'?'ASSIGNED_TO':module==='PROJECTS'?'PROJECT_MANAGER':module==='ANNOUNCEMENTS'?'STATUS':'EMPLOYEE_ID';
+  if(module==='ANNOUNCEMENTS') rows=rows.filter(function(r){return String(r.STATUS).toUpperCase()==='PUBLISHED';});
+  else if(module==='ROOMS') return getRooms();
+  else rows=rows.filter(function(r){return String(r[field])===String(employee.EMPLOYEE_ID);});
+  return rows.map(btosSafeRecord_);
+}
