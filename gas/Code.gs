@@ -41,7 +41,8 @@ function setupDatabase() {
 function initializeBtosSystem() {
   var foundation=initializeBtosFoundation();
   var seeds=btosSeedSystem();
-  return {success:true,foundation:foundation,seeds:seeds};
+  var roleDefaults=seedBtosRoleDefaults();
+  return {success:true,foundation:foundation,seeds:seeds,roleDefaults:roleDefaults};
 }
 
 /** Safe runtime diagnostics. Only owner/admin can call this. */
