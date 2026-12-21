@@ -122,7 +122,15 @@ function saveEmployee(payload) {
       JOINING_DATE:input.joiningDate,STATUS:input.status,CREATED_AT:old ? old.CREATED_AT : new Date(),
       CREATED_BY:old ? old.CREATED_BY : actor,PROFILE_PHOTO_URL:input.photoUrl
     };
-    if (old) btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',id,record); else btosAppend_('EMPLOYEES',record);
+    if (old) {
+      btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',id,record);
+      var oldEmail=String(old.EMAIL||'').trim().toLowerCase();
+      var emailChanged=oldEmail!==input.email;
+      var deactivated=String(old.STATUS).toUpperCase()==='ACTIVE'&&input.status==='INACTIVE';
+      var roomScopeChanged=String(old.DEPARTMENT_ID)!==input.departmentId||String(old.ROLE_ID)!==input.roleId;
+      if(emailChanged||deactivated) revokeBtosEmployeeDriveAccess_(old.EMAIL);
+      else if(roomScopeChanged) btosRevokeRoomFileAccessForEmail_(old.EMAIL);
+    } else btosAppend_('EMPLOYEES',record);
     btosAudit_(actor,old?'UPDATE':'CREATE','EMPLOYEES',id,'Employee profile saved: '+input.email);
     return {success:true,employeeId:id};
   });
@@ -178,6 +186,7 @@ function setRolePermission(roleId,permissionId,granted) {
   var existing=btosRows_('ROLE_PERMISSIONS').filter(function(r){return String(r.ROLE_ID)===String(roleId)&&String(r.PERMISSION_ID)===String(permissionId);})[0];
   if (existing) { existing.GRANTED=isGranted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
   else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
+  if(String(permission.MODULE).toUpperCase()==='ROOMS'&&String(permission.ACTION).toUpperCase()==='VIEW'&&!isGranted) btosRevokeRoomFileAccessForRole_(roleId);
   btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+isGranted);
   return {success:true};
 }
@@ -191,7 +200,9 @@ function getRooms() {
   return all.filter(function(room){
     if(String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
     var type=String(room.ACCESS_TYPE).toUpperCase();
-    return type==='COMPANY' || (type==='DEPARTMENT' && String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID)) || ids.indexOf(String(room.ROOM_ID))>=0;
+    if(type==='COMPANY') return true;
+    if(type==='DEPARTMENT') return String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);
+    return type==='PRIVATE' && ids.indexOf(String(room.ROOM_ID))>=0;
   }).map(btosSafeRecord_);
 }
 function saveRoom(payload) {
@@ -213,6 +224,7 @@ function saveRoom(payload) {
 function addRoomMember(roomId,employeeId) {
   var actor=btosRequireAdmin_(), room=btosFindById_('ROOMS','ROOM_ID',roomId), employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE' || !employee || String(employee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room and employee are required.');
+  if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Individual members can only be assigned to private rooms.');
   var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId);})[0];
   if (membership) { membership.STATUS='ACTIVE'; btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership); }
   else btosAppend_('ROOM_MEMBERS',{MEMBERSHIP_ID:btosId_('MEM'),ROOM_ID:roomId,EMPLOYEE_ID:employeeId,MEMBER_ROLE:'MEMBER',JOINED_AT:new Date(),STATUS:'ACTIVE'});
@@ -226,8 +238,10 @@ function btosCanAccessRoom_(employee,roomId) {
   if (employee.IS_ADMIN) return true;
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE') return false;
-  if (String(room.ACCESS_TYPE).toUpperCase()==='COMPANY') return true;
-  if (String(room.ACCESS_TYPE).toUpperCase()==='DEPARTMENT' && employee.DEPARTMENT_ID && String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID)) return true;
+  var type=String(room.ACCESS_TYPE).toUpperCase();
+  if(type==='COMPANY') return true;
+  if(type==='DEPARTMENT') return !!employee.DEPARTMENT_ID&&String(room.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);
+  if(type!=='PRIVATE') return false;
   return btosRows_('ROOM_MEMBERS').some(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(m.STATUS).toUpperCase()==='ACTIVE';});
 }
 function getRoomMessages(roomId) {
