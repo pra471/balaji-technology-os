@@ -11,8 +11,10 @@ function updateProject(payload) {
   project.CLIENT_NAME=btosText_(payload.clientName,150);
   project.DESCRIPTION=btosText_(payload.description,3000);
   project.PROJECT_MANAGER=manager;
-  project.START_DATE=btosText_(payload.startDate,20);
-  project.DEADLINE=btosText_(payload.deadline,20);
+  var startDate=btosIsoDate_(payload.startDate,'project start date',false),deadline=btosIsoDate_(payload.deadline,'project deadline',false);
+  if(startDate&&deadline&&deadline<startDate)throw new Error('Project deadline cannot be earlier than its start date.');
+  project.START_DATE=startDate;
+  project.DEADLINE=deadline;
   project.STATUS=btosEnum_(payload.status,['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status');
   btosUpdateRecord_('PROJECTS','PROJECT_ID',id,project);
   btosAudit_(actor.EMAIL,'UPDATE','PROJECTS',id,'Project updated: '+name);
@@ -45,7 +47,7 @@ function updateTask(payload) {
   task.PROJECT_ID=projectId;
   task.PRIORITY=btosEnum_(payload.priority,['LOW','MEDIUM','HIGH','URGENT'],'task priority');
   task.STATUS=btosEnum_(payload.status,['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status');
-  task.DEADLINE=btosText_(payload.deadline,20);
+  task.DEADLINE=btosIsoDate_(payload.deadline,'task deadline',false);
   btosUpdateRecord_('TASKS','TASK_ID',id,task);
   btosAudit_(actor.EMAIL,'UPDATE','TASKS',id,'Task updated: '+title);
   return {success:true,taskId:id};
