@@ -1,0 +1,73 @@
+/** Spreadsheet repository. All writes are serialised with a script lock. */
+function getBtosDatabase_() {
+  var id = PropertiesService.getScriptProperties().getProperty(BTOS.DB_PROPERTY);
+  if (!id) throw new Error('Company database is not configured. Run setupDatabase() once or set BTOS_DATABASE_ID.');
+  return SpreadsheetApp.openById(id);
+}
+function getBtosSheet_(name) {
+  var sheet = getBtosDatabase_().getSheetByName(name);
+  if (!sheet) throw new Error('Required database sheet is missing: ' + name);
+  return sheet;
+}
+function btosHeaders_(sheet) {
+  if (sheet.getLastColumn() < 1) throw new Error('Sheet has no header row: ' + sheet.getName());
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0].map(String);
+}
+function btosRows_(name) {
+  var sheet = getBtosSheet_(name);
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  var headers = btosHeaders_(sheet);
+  return sheet.getRange(2, 1, lastRow - 1, headers.length).getValues()
+    .filter(function(row) { return row.some(function(v) { return v !== '' && v !== null; }); })
+    .map(function(row) {
+      var out = {};
+      headers.forEach(function(key, index) {
+        var value = row[index];
+        out[key] = value instanceof Date ? Utilities.formatDate(value, BTOS.TIME_ZONE, "yyyy-MM-dd'T'HH:mm:ss") : value;
+      });
+      return out;
+    });
+}
+function btosAppend_(name, record) {
+  var sheet = getBtosSheet_(name);
+  var headers = btosHeaders_(sheet);
+  sheet.appendRow(headers.map(function(key) { return record[key] === undefined ? '' : record[key]; }));
+}
+function btosUpdateById_(name, idColumn, id, record) {
+  var sheet = getBtosSheet_(name);
+  var headers = btosHeaders_(sheet);
+  var index = headers.indexOf(idColumn);
+  if (index < 0) throw new Error('Missing identifier column ' + idColumn + ' in ' + name + '.');
+  var last = sheet.getLastRow();
+  if (last < 2) throw new Error('Record not found.');
+  var values = sheet.getRange(2, index + 1, last - 1, 1).getDisplayValues().flat();
+  var offset = values.indexOf(String(id));
+  if (offset < 0) throw new Error('Record not found.');
+  sheet.getRange(offset + 2, 1, 1, headers.length).setValues([headers.map(function(key) {
+    return record[key] === undefined ? '' : record[key];
+  })]);
+  return offset + 2;
+}
+function btosId_(prefix) { return prefix + '-' + Utilities.getUuid().split('-')[0].toUpperCase(); }
+function btosWithLock_(callback) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try { return callback(); } finally { lock.releaseLock(); }
+}
+function btosEnsureEmployeePhotoColumn_() {
+  var sheet = getBtosSheet_('EMPLOYEES');
+  var headers = btosHeaders_(sheet);
+  if (headers.indexOf(BTOS.PROFILE_PHOTO_COLUMN) < 0) {
+    var column = headers.length + 1;
+    sheet.getRange(1, column).setValue(BTOS.PROFILE_PHOTO_COLUMN)
+      .setBackground('#382F30').setFontColor('#F1EAE4').setFontWeight('bold');
+    sheet.setColumnWidth(column, 220);
+  }
+}
+function btosValidateDatabase_() {
+  var db = getBtosDatabase_();
+  var missing = Object.keys(BTOS.SCHEMAS).filter(function(name) { return !db.getSheetByName(name); });
+  if (missing.length) throw new Error('Database sheets missing: ' + missing.join(', '));
+  return { name: db.getName(), sheetCount: db.getSheets().length, valid: true };
+}
