@@ -365,9 +365,14 @@ function saveProject(payload) {
   btosAudit_(actor.EMAIL,'CREATE','PROJECTS',id,'Project created: '+name);
   return {success:true,projectId:id};
 }
+function btosCanAccessTask_(employee,task) {
+  if(employee.IS_ADMIN) return true;
+  if(String(task.ASSIGNED_TO)===String(employee.EMPLOYEE_ID)) return true;
+  return btosHasPermission_(employee,'TASKS','ASSIGN')&&String(task.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);
+}
 function listTasks() {
   var employee=btosRequire_('TASKS','VIEW'), rows=btosRows_('TASKS');
-  if (!employee.IS_ADMIN) rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);});
+  if (!employee.IS_ADMIN) rows=rows.filter(function(task){return btosCanAccessTask_(employee,task);});
   return rows.map(btosSafeRecord_);
 }
 function saveTask(payload) {
@@ -401,7 +406,7 @@ function saveTask(payload) {
 function updateTaskStatus(taskId,status) {
   var actor=btosRequire_('TASKS','EDIT'), task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
-  if(!actor.IS_ADMIN && String(task.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID) && String(task.DEPARTMENT_ID)!==String(actor.DEPARTMENT_ID)) throw new Error('Task access denied.');
+  if(!btosCanAccessTask_(actor,task)) throw new Error('Task access denied.');
   task.STATUS=btosEnum_(status,['TODO','IN_PROGRESS','BLOCKED','DONE'],'task status');
   btosUpdateRecord_('TASKS','TASK_ID',taskId,task);
   btosAudit_(actor.EMAIL,'STATUS_CHANGE','TASKS',taskId,'Task status changed to '+task.STATUS);
@@ -573,7 +578,7 @@ function getDashboardData() {
   var canLeads=isAdmin||btosHasPermission_(employee,'LEADS','VIEW');
   var canProjects=isAdmin||btosHasPermission_(employee,'PROJECTS','VIEW');
   var canCalls=isAdmin||btosHasPermission_(employee,'CALLS','VIEW');
-  var tasks=canTasks?visible('TASKS','ASSIGNED_TO'):[];
+  var tasks=canTasks?btosRows_('TASKS').filter(function(task){return isAdmin||btosCanAccessTask_(employee,task);}):[];
   var leads=canLeads?visible('LEADS','ASSIGNED_TO'):[];
   var projects=canProjects?visible('PROJECTS','PROJECT_MANAGER'):[];
   var invoices=isAdmin?btosRows_('INVOICES'):[];
@@ -637,7 +642,7 @@ function getModuleRows(moduleName) {
   else if(module==='LEADS') rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID);});
   else if(module==='CALLS') rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
   else if(module==='PROJECTS') rows=rows.filter(function(r){return String(r.PROJECT_MANAGER)===String(employee.EMPLOYEE_ID);});
-  else if(module==='TASKS') rows=rows.filter(function(r){return String(r.ASSIGNED_TO)===String(employee.EMPLOYEE_ID)||String(r.DEPARTMENT_ID)===String(employee.DEPARTMENT_ID);});
+  else if(module==='TASKS') rows=rows.filter(function(task){return btosCanAccessTask_(employee,task);});
   else if(module==='ATTENDANCE') rows=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);});
   return rows.map(btosSafeRecord_);
 }
