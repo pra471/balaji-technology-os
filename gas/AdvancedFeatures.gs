@@ -79,6 +79,7 @@ function listRoomMeetings(roomId) {
   return btosRows_('MEETINGS').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).map(btosSafeRecord_);
 }
 function saveMeetingNotes(payload) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('ROOMS','CREATE');
   if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission required.');
   var meeting=btosFindById_('MEETINGS','MEETING_ID',payload.meetingId);
@@ -87,6 +88,8 @@ function saveMeetingNotes(payload) {
   btosAppend_('MEETING_NOTES',{NOTE_ID:id,MEETING_ID:meeting.MEETING_ID,NOTES:btosText_(payload.notes,5000),ACTION_ITEMS:btosText_(payload.actionItems,3000),CREATED_BY:employee.EMAIL,CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'CREATE','MEETING_NOTES',id,'Meeting notes saved.');
   return {success:true,noteId:id};
+
+  });
 }
 function listMeetingNotes(meetingId) {
   var employee=btosRequire_('ROOMS','VIEW'), meeting=btosFindById_('MEETINGS','MEETING_ID',meetingId);
@@ -140,6 +143,7 @@ function getRoomMessagesDetailed(roomId) {
   });
 }
 function updateProjectStatus(projectId,status) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('PROJECTS','EDIT'), project=btosFindById_('PROJECTS','PROJECT_ID',projectId);
   if(!project) throw new Error('Project not found.');
   if(!actor.IS_ADMIN&&String(project.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot update this project.');
@@ -147,6 +151,8 @@ function updateProjectStatus(projectId,status) {
   btosUpdateRecord_('PROJECTS','PROJECT_ID',projectId,project);
   btosAudit_(actor.EMAIL,'STATUS_CHANGE','PROJECTS',projectId,'Project status changed to '+project.STATUS);
   return {success:true,status:project.STATUS};
+
+  });
 }
 function approveExpense(expenseId,status) {
   var actor=btosRequireAdmin_(),next=btosEnum_(status,['APPROVED','REJECTED'],'expense approval status');
@@ -161,6 +167,7 @@ function approveExpense(expenseId,status) {
   });
 }
 function addTaskComment(taskId,comment) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('TASKS','EDIT'),task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
   if(!btosCanAccessTask_(employee,task)) throw new Error('Task access denied.');
@@ -169,6 +176,8 @@ function addTaskComment(taskId,comment) {
   btosAppend_('TASK_COMMENTS',{COMMENT_ID:id,TASK_ID:taskId,EMPLOYEE_ID:employee.EMPLOYEE_ID,COMMENT:text,CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'COMMENT','TASKS',taskId,'Task comment added.');
   return {success:true,commentId:id};
+
+  });
 }
 function listTaskComments(taskId) {
   var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
@@ -294,6 +303,7 @@ function getRoomMembers(roomId) {
   });
 }
 function removeRoomMember(roomId,employeeId) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(),room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if(!room||String(room.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room not found.');
   if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Company and department room access is determined by scope, not individual membership removal.');
@@ -305,4 +315,6 @@ function removeRoomMember(roomId,employeeId) {
   btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership);
   btosAudit_(actor,'REMOVE_MEMBER','ROOMS',roomId,'Member removed from private room: '+employeeId);
   return {success:true};
+
+  });
 }
