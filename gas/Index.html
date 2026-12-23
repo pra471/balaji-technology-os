@@ -18,6 +18,20 @@
 .auth-card h1{font-size:25px;margin:10px 0 8px;letter-spacing:-.04em}
 .auth-card>p{font-size:12px;line-height:1.7}
 .auth-card .field{margin-top:5px}
+
+/* Responsive workspace refinements: stable layouts from compact laptops to phones. */
+.loading-state{min-height:220px;display:grid;place-content:center;justify-items:center;gap:9px;color:var(--muted);text-align:center;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+.loading-state p{margin:0;font-size:11px}.loading-orb{width:26px;height:26px;border:2px solid var(--line2);border-top-color:var(--accent);border-radius:50%;animation:btos-spin .8s linear infinite}
+@keyframes btos-spin{to{transform:rotate(360deg)}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.55;cursor:wait;transform:none!important}
+.content,[data-page],.card,.table-wrap{min-width:0}
+@media(min-width:1500px){.shell{grid-template-columns:260px minmax(0,1fr);gap:20px;padding:20px}.content{padding:8px 12px 36px}.stats{gap:16px}.card{padding:20px}}
+@media(max-width:1200px) and (min-width:761px){.shell{grid-template-columns:210px minmax(0,1fr);gap:12px;padding:12px}.sidebar{height:calc(100vh - 24px);top:12px;padding:16px 10px}.nav button{padding:9px 8px;gap:8px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:minmax(0,1fr)}.roomlayout{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:900px){.dashboard-grid{grid-template-columns:minmax(0,1fr)}.barrow{grid-template-columns:82px minmax(0,1fr) 28px}.page-head h1{font-size:23px}.table-wrap{max-width:100%}}
+@media(max-width:760px){.shell{padding:8px}.topbar{gap:7px}.crumb{display:none}.top-actions{gap:5px}.iconbtn{padding:8px 10px}.content{overflow-x:hidden}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.roomlayout{grid-template-columns:minmax(0,1fr)}.room-list{grid-template-columns:repeat(2,minmax(0,1fr))}.table-wrap{width:100%;overscroll-behavior-x:contain}table{min-width:620px}.formgrid{grid-template-columns:minmax(0,1fr)}.modal{max-height:calc(100dvh - 24px);padding:16px}.modal-backdrop{padding:12px}.toast{right:12px;bottom:12px}}
+@media(max-width:420px){.shell{padding:6px}.stats{gap:7px}.stat-value{font-size:20px}.card{padding:11px}.top-actions .pill{display:none}.page-head h1{font-size:21px}.actions .btn{flex:1}.room-list{grid-template-columns:minmax(0,1fr)}.auth-wrap{margin:2vh auto 0}}
+@media(prefers-reduced-motion:reduce){.loading-orb{animation:none}}
 </style>
 </head>
 <body data-theme="dark">
@@ -56,14 +70,33 @@
 (function(){
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const state={page:'dashboard',bootstrap:null,cache:{},employeeData:null,rooms:[],roomId:null,theme:localStorage.getItem('btos-theme')||'dark',modalSubmit:null,authToken:'',loginChallengeId:'',loginEmail:''};
+const state={page:'dashboard',bootstrap:null,cache:{},inflight:{},navMetrics:[],employeeData:null,rooms:[],roomId:null,theme:localStorage.getItem('btos-theme')||'dark',modalSubmit:null,authToken:'',loginChallengeId:'',loginEmail:''};
 const titles={dashboard:['Overview','Your company at a glance'],rooms:['Department rooms','Private team spaces, discussions and meetings'],employees:['Employees','People, roles, departments and access'],leads:['Lead management','Track prospects and follow-ups'],calls:['Sales & calling','Call activity and recording reviews'],projects:['Projects','Client delivery and project progress'],tasks:['Tasks','Work ownership, priority and deadlines'],attendance:['Attendance & leave','Daily attendance, reports and leave requests'],accounts:['Accounts','Invoices, payments and operating expenses'],analytics:['Analytics','Company-wide operational indicators'],announcements:['Announcements','Company updates and notifications'],settings:['Settings & audit','System health, access and audit history']};
 function esc(v){return String(v===null||v===undefined?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function initials(s){return String(s||'BT').split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();}
 function toast(msg,error){const el=$('#toast');el.textContent=msg;el.classList.toggle('error',!!error);el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),3800);}
 function publicCall(name,...args){return new Promise((resolve,reject)=>{if(typeof google==='undefined'||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e))))[name](...args);});}
 function call(name,...args){return new Promise((resolve,reject)=>{if(!state.authToken){reject(new Error('Your BTOS session is invalid or expired. Sign in again.'));return;}if(typeof google==='undefined'||!google.script||!google.script.run){reject(new Error('Google Apps Script bridge is unavailable.'));return;}google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e&&e.message?e.message:String(e)))).btosRpc(state.authToken,name,args);});}
-async function load(name,...args){try{return await call(name,...args);}catch(e){if(/BTOS session is invalid or expired/i.test(e.message||'')){clearBtosClientSession();renderLogin('Your session expired. Sign in again.');}else{toast(e.message,true);}throw e;}}
+const READ_CACHE_TTL_MS=12000;
+const cacheableMethod=name=>/^(get|list)/.test(name)&&name!=='getBtosBootstrap';
+async function load(name,...args){
+ const cacheKey=cacheableMethod(name)?name+':'+JSON.stringify(args):'';
+ const now=Date.now(),cached=cacheKey&&state.cache[cacheKey];
+ if(cached&&now-cached.at<READ_CACHE_TTL_MS)return cached.value;
+ if(cacheKey&&state.inflight[cacheKey])return state.inflight[cacheKey];
+ const request=(async()=>{try{
+  const value=await call(name,...args);
+  if(cacheKey)state.cache[cacheKey]={at:Date.now(),value:value};
+  else state.cache={};
+  return value;
+ }catch(e){
+  if(/BTOS session is invalid or expired/i.test(e.message||'')){state.cache={};clearBtosClientSession();renderLogin('Your session expired. Sign in again.');}
+  else toast(e.message,true);
+  throw e;
+ }finally{if(cacheKey)delete state.inflight[cacheKey];}})();
+ if(cacheKey)state.inflight[cacheKey]=request;
+ return request;
+}
 function clearBtosClientSession(){state.authToken='';state.bootstrap=null;sessionStorage.removeItem('btos-session-token');}
 function setLoginMode(enabled){document.querySelector('.shell').classList.toggle('auth-shell',!!enabled);$('#sidebar').classList.toggle('hidden',!!enabled);$('#notifyBtn').classList.toggle('hidden',!!enabled);$('#refreshBtn').classList.toggle('hidden',!!enabled);$('#logoutBtn').classList.toggle('hidden',!!enabled);}
 function renderLogin(message){
@@ -74,8 +107,20 @@ function renderLogin(message){
 function renderLoginCode(message){
  setLoginMode(true);$('#connectionState').textContent='Verify email';$('#breadcrumb').innerHTML='Balaji Technologies / <strong>Email verification</strong>';
  $('#content').innerHTML='<div class="auth-wrap"><div class="card auth-card"><div class="eyebrow">EMAIL VERIFICATION</div><h1>Check your inbox</h1><p class="muted">Enter the six-digit code sent to <strong>'+esc(state.loginEmail)+'</strong>.</p><form id="loginCodeForm"><div class="formfield"><label for="loginCode">Verification code</label><input class="field" id="loginCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="000000"></div><button class="btn primary" type="submit" style="margin-top:14px">Verify and continue</button></form><div class="actions" style="margin-top:12px"><button class="btn ghost small" id="resendLoginCode" type="button">Send a new code</button><button class="btn ghost small" id="changeLoginEmail" type="button">Change email</button></div><p class="muted" id="loginMessage" style="font-size:11px;margin-top:12px">'+esc(message||'If this email belongs to an active BTOS account, a verification code has been sent.')+'</p></div></div>';
- $('#loginCodeForm').addEventListener('submit',async function(event){event.preventDefault();var code=$('#loginCode').value.trim();var button=$('#loginCodeForm button[type=submit]');button.disabled=true;button.textContent='Verifying…';try{var result=await publicCall('verifyBtosLoginCode',state.loginChallengeId,state.loginEmail,code);state.authToken=result.token;sessionStorage.setItem('btos-session-token',result.token);await boot();}catch(error){$('#loginMessage').textContent=error.message||'The code could not be verified.';$('#loginCode').focus();}finally{if($('#loginCodeForm button[type=submit]')){button.disabled=false;button.textContent='Verify and continue';}}});
- $('#resendLoginCode').onclick=async function(){var button=this;button.disabled=true;try{var response=await publicCall('requestBtosLoginCode',state.loginEmail);state.loginChallengeId=response.challengeId;$('#loginMessage').textContent=response.message;}catch(error){$('#loginMessage').textContent=error.message;}finally{button.disabled=false;}};
+ $('#loginCodeForm').addEventListener('submit',async function(event){
+  event.preventDefault();var code=$('#loginCode').value.trim(),button=$('#loginCodeForm button[type=submit]');
+  if(button.disabled)return;button.disabled=true;button.textContent='Verifying…';
+  try{var result=await publicCall('verifyBtosLoginCode',state.loginChallengeId,state.loginEmail,code);if(!result||!result.token)throw new Error('The code could not be verified. Request a new code.');state.authToken=result.token;sessionStorage.setItem('btos-session-token',result.token);await boot();}
+  catch(error){var message=$('#loginMessage');if(message)message.textContent=error.message||'The code could not be verified.';var input=$('#loginCode');if(input)input.focus();}
+  finally{button.disabled=false;button.textContent='Verify and continue';}
+ });
+ $('#resendLoginCode').onclick=async function(){
+  var resend=this,verify=$('#loginCodeForm button[type=submit]');if(resend.disabled)return;
+  resend.disabled=true;resend.textContent='Sending…';if(verify)verify.disabled=true;
+  try{var response=await publicCall('requestBtosLoginCode',state.loginEmail);if(!response||!response.challengeId)throw new Error('Unable to request a new code.');state.loginChallengeId=response.challengeId;$('#loginCode').value='';$('#loginMessage').textContent=response.message||'If this email belongs to an active BTOS account, a verification code has been sent.';}
+  catch(error){$('#loginMessage').textContent=error.message||'Unable to request a new code.';}
+  finally{resend.disabled=false;resend.textContent='Send a new code';if(verify)verify.disabled=false;}
+ };
  $('#changeLoginEmail').onclick=function(){state.loginChallengeId='';state.loginEmail='';renderLogin('Enter the email address registered with your company.');};
 }
 function can(moduleName,action){if(state.bootstrap&&state.bootstrap.user.isAdmin)return true;const item=(state.bootstrap&&state.bootstrap.modules||[]).find(m=>m.name===String(moduleName).toUpperCase());return !!(item&&item['can'+String(action).charAt(0).toUpperCase()+String(action).slice(1).toLowerCase()]);}
@@ -87,8 +132,24 @@ function table(headers,rows,render){if(!rows||!rows.length)return empty('Nothing
 function head(page,action){const t=titles[page]||titles.dashboard;return '<div class="page-head"><div><div class="eyebrow">BALAJI TECHNOLOGY OS · '+esc(page)+'</div><h1>'+esc(t[0])+'</h1><p>'+esc(t[1])+'</p></div><div class="actions">'+(action||'')+'</div></div>';}
 function btn(label,action,kind){return '<button class="btn '+(kind||'')+'" data-action="'+esc(action)+'">'+esc(label)+'</button>';}
 function stat(label,value,note){return '<div class="card"><div class="stat-label">'+esc(label)+'</div><div class="stat-value">'+(value===null||value===undefined?'—':esc(value))+'</div><div class="stat-note">'+esc(note||'Live database records')+'</div></div>';}
-function setPage(page){if(!titles[page])return;state.page=page;$('#sidebar').classList.remove('open');$$('#primaryNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#breadcrumb').innerHTML='Workspace / <strong>'+esc(titles[page][0])+'</strong>';renderPage();}
-async function renderPage(){const page=state.page;$('#content').innerHTML='<div class="empty"><strong>Loading '+esc(titles[page][0])+'…</strong><p>Fetching authorised records.</p></div>';try{const f={dashboard:renderDashboard,employees:renderEmployees,rooms:renderRooms,leads:renderLeads,calls:renderCalls,projects:renderProjects,tasks:renderTasks,attendance:renderAttendance,accounts:renderAccounts,analytics:renderAnalytics,announcements:renderAnnouncements,settings:renderSettings}[page];await f();}catch(e){$('#content').innerHTML=empty('Unable to load this module',e.message);}}
+function setPage(page){if(!titles[page]||state.page===page)return;state.page=page;$('#sidebar').classList.remove('open');$('#primaryNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#breadcrumb').innerHTML='Workspace / <strong>'+esc(titles[page][0])+'</strong>';renderPage();}
+async function renderPage(){
+ const page=state.page,start=performance.now();
+ $('#content').setAttribute('aria-busy','true');
+ $('#content').innerHTML='<div class="loading-state"><span class="loading-orb"></span><strong>Loading '+esc(titles[page][0])+'…</strong><p>Preparing your authorised workspace.</p></div>';
+ try{
+  const renderers={dashboard:renderDashboard,employees:renderEmployees,rooms:renderRooms,leads:renderLeads,calls:renderCalls,projects:renderProjects,tasks:renderTasks,attendance:renderAttendance,accounts:renderAccounts,analytics:renderAnalytics,announcements:renderAnnouncements,settings:renderSettings};
+  await renderers[page]();
+ }catch(e){$('#content').innerHTML=empty('Unable to load this module',e.message);}
+ finally{
+  const elapsed=Math.round(performance.now()-start);
+  state.navMetrics.push({page:page,ms:elapsed,at:Date.now()});
+  if(state.navMetrics.length>30)state.navMetrics.shift();
+  $('#content').removeAttribute('aria-busy');
+  $('#connectionState').textContent='Connected · '+elapsed+' ms';
+  $('#connectionState').title='Recent tab render timings: '+state.navMetrics.slice(-5).map(x=>x.page+' '+x.ms+'ms').join(' · ');
+ }
+}
 function setContent(html){$('#content').innerHTML=html;}
 async function renderDashboard(){
  const d=await load('getDashboardData'),isAdmin=state.bootstrap.user.isAdmin,c=d.counts;
