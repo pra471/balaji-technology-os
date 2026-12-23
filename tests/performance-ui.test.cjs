@@ -32,6 +32,7 @@ test('responsive layouts cover desktop, laptop, tablet and compact mobile widths
 test('employee settings navigation uses a safe multi-element selector', () => {
   const ui = read('Index.html');
   assert.match(ui, /if\(!state\.bootstrap\.user\.isAdmin\)\$\$\('\[data-page="settings"\]'\)/);
+  assert.match(ui, /\$\$\('\#primaryNav button'\)\.forEach/);
   assert.doesNotMatch(ui, /if\(!state\.bootstrap\.user\.isAdmin\)\$\('\[data-page="settings"\]'\)\.forEach/);
 });
 
