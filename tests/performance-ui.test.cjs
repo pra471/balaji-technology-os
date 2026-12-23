@@ -52,5 +52,5 @@ test('OTP controls restore their state after verification and resend failures', 
 test('attendance dates are normalized and dashboard reports an open session boolean', () => {
   const modules = read('Modules.gs');
   assert.match(modules, /function btosAttendanceDate_\(value\)/);
-  assert.match(modules, /attendance:attendance\.some\(function\(r\)\{return !r\.CHECK_OUT;\}\)/);
+  assert.match(modules, /attendance:canViewAttendance\?attendance\.some\(function\(r\)\{return !r\.CHECK_OUT;\}\):null/);
 });
