@@ -16,6 +16,7 @@ function btosRemoveDriveAccess_(file,email) {
 /** Advanced workspace features and administration read models. */
 
 function seedBtosRoleDefaults() {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_();
   var defaults={
     'Employee':[
@@ -76,6 +77,7 @@ function seedBtosRoleDefaults() {
   });
   btosAudit_(actor,'SEED','SETTINGS','ROLE_DEFAULTS','Default employee and department manager permissions checked.');
   return {success:true};
+  });
 }
 
 function getRolePermissionData() {
@@ -126,13 +128,17 @@ function uploadRoomAttachment(payload) {
   var file=DriveApp.getFolderById(folderId).createFile(blob);
   var id=btosId_('MSG');
   try {
-    btosShareRoomFile_(file,roomId);
-    btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+    btosWithLock_(function(){
+      var current=btosRequire_('ROOMS','CREATE');
+      if(!btosHasPermission_(current,'ROOMS','VIEW')||!btosCanAccessRoom_(current,roomId)) throw new Error('Room access changed before the upload completed.');
+      btosShareRoomFile_(file,roomId);
+      btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:current.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+      btosAudit_(current.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
+    });
   } catch(error) {
     try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished room attachment cleanup failed: '+cleanupError.message); }
     throw error;
   }
-  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
   return {success:true,messageId:id,fileName:file.getName()};
 }
 function getRoomMessagesDetailed(roomId) {
