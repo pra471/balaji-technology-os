@@ -32,6 +32,30 @@ button:disabled{opacity:.55;cursor:wait;transform:none!important}
 @media(max-width:760px){.shell{padding:8px}.topbar{gap:7px}.crumb{display:none}.top-actions{gap:5px}.iconbtn{padding:8px 10px}.content{overflow-x:hidden}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.roomlayout{grid-template-columns:minmax(0,1fr)}.room-list{grid-template-columns:repeat(2,minmax(0,1fr))}.table-wrap{width:100%;overscroll-behavior-x:contain}table{min-width:620px}.formgrid{grid-template-columns:minmax(0,1fr)}.modal{max-height:calc(100dvh - 24px);padding:16px}.modal-backdrop{padding:12px}.toast{right:12px;bottom:12px}}
 @media(max-width:420px){.shell{padding:6px}.stats{gap:7px}.stat-value{font-size:20px}.card{padding:11px}.top-actions .pill{display:none}.page-head h1{font-size:21px}.actions .btn{flex:1}.room-list{grid-template-columns:minmax(0,1fr)}.auth-wrap{margin:2vh auto 0}}
 @media(prefers-reduced-motion:reduce){.loading-orb{animation:none}}
+
+/* Lightweight motion system: CSS-only so the Apps Script web app needs no runtime library. */
+.content.page-enter> *{animation:btos-page-in .34s cubic-bezier(.2,.7,.25,1) both}
+.content.page-enter> *:nth-child(2){animation-delay:35ms}
+.content.page-enter> *:nth-child(3){animation-delay:65ms}
+.content.page-enter> *:nth-child(4){animation-delay:95ms}
+.content.page-enter> *:nth-child(n+5){animation-delay:115ms}
+@keyframes btos-page-in{from{opacity:0;transform:translate3d(0,9px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+.card{transition:transform .22s ease,border-color .22s ease,background-color .22s ease}
+@media(hover:hover) and (pointer:fine){.card:hover{transform:translateY(-2px);border-color:var(--line2)}}
+.iconbtn,.btn,.tab,.room-choice{transition:transform .18s ease,border-color .18s ease,background-color .18s ease,color .18s ease,box-shadow .18s ease}
+.iconbtn:active,.btn:active,.tab:active,.room-choice:active{transform:scale(.975)}
+.btn.primary:hover{box-shadow:0 10px 24px rgba(0,0,0,.22)}
+.field{transition:border-color .18s ease,box-shadow .18s ease}
+.field:focus{box-shadow:0 0 0 3px var(--accent-bg)}
+.modal-backdrop.open{animation:btos-overlay-in .2s ease both}
+.modal-backdrop.open .modal{animation:btos-modal-in .24s cubic-bezier(.2,.75,.25,1) both}
+@keyframes btos-overlay-in{from{opacity:0}to{opacity:1}}
+@keyframes btos-modal-in{from{opacity:0;transform:translate3d(0,8px,0) scale(.985)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.toast.show{animation:btos-toast-in .2s ease-out both}
+@keyframes btos-toast-in{from{opacity:0;transform:translate3d(0,7px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+.barfill{transform-origin:left center;animation:btos-bar-in .55s cubic-bezier(.2,.7,.25,1) both}
+@keyframes btos-bar-in{from{transform:scaleX(.0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.content.page-enter>*,.modal-backdrop.open,.modal-backdrop.open .modal,.toast.show,.barfill{animation:none!important}.card,.iconbtn,.btn,.tab,.room-choice,.field{transition:none!important}}
 </style>
 </head>
 <body data-theme="dark">
@@ -150,7 +174,7 @@ async function renderPage(){
   $('#connectionState').title='Recent tab render timings: '+state.navMetrics.slice(-5).map(x=>x.page+' '+x.ms+'ms').join(' · ');
  }
 }
-function setContent(html){$('#content').innerHTML=html;}
+function setContent(html){const el=$('#content');el.classList.remove('page-enter');el.innerHTML=html;el.classList.add('page-enter');}
 async function renderDashboard(){
  const d=await load('getDashboardData'),isAdmin=state.bootstrap.user.isAdmin,c=d.counts;
  const hour=new Date().getHours(),greeting=hour<12?'Good morning':hour<17?'Good afternoon':'Good evening';
