@@ -721,15 +721,37 @@ test('private room membership is retained when direct file access revocation fai
   assert.equal(f.context.btosRows_('ROOM_MEMBERS').some(r=>r.ROOM_ID===room.roomId&&r.EMPLOYEE_ID===employee.employeeId&&r.STATUS==='ACTIVE'),true);
 });
 
-test('Drive revocation removes only explicit permissions and rejects inherited access',()=>{
+test('Drive revocation verifies explicit permissions and detects remaining grants',()=>{
   const f=buildFixture();
-  f.context.DriveApp.Permission={VIEW:'VIEW',EDIT:'EDIT',COMMENT:'COMMENT',NONE:'NONE'};
-  let removed='';
-  const none={getAccess:()=> 'NONE'};
+  const none={getAccess:()=> 'NONE',revokePermissions:()=>{throw new Error('Should not revoke an absent grant');}};
   assert.equal(f.context.btosRemoveDriveAccess_(none,'staff@example.com'),false);
-  const editor={getAccess:()=> 'EDIT',removeEditor:email=>{removed=email;}};
-  assert.equal(f.context.btosRemoveDriveAccess_(editor,'staff@example.com'),true);
-  assert.equal(removed,'staff@example.com');
-  const inherited={getAccess:()=> 'ORGANIZER'};
-  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/inherited or non-removable/i);
+  let revoked='';
+  const direct={getAccess:()=>revoked?'NONE':'VIEW',revokePermissions:email=>{revoked=email;}};
+  assert.equal(f.context.btosRemoveDriveAccess_(direct,'staff@example.com'),true);
+  assert.equal(revoked,'staff@example.com');
+  const inherited={getAccess:()=> 'VIEW',revokePermissions:()=>{}};
+  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/could not verify removal of room-file access/i);
+});
+
+test('role permission reduction is not committed when a Drive grant remains',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const permission=f.context.btosRows_('PERMISSIONS').find(x=>x.MODULE==='ROOMS'&&x.ACTION==='VIEW');
+  const link=f.context.btosRows_('ROLE_PERMISSIONS').find(x=>x.ROLE_ID===ids.employeeRole&&x.PERMISSION_ID===permission.PERMISSION_ID);
+  assert.equal(link.GRANTED,true);
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-ROLE',ROOM_ID:'ROOM-ROLE',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-ROLE',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({getAccess:()=> 'VIEW',revokePermissions:()=>{}});
+  assert.throws(()=>f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false),/could not verify removal of room-file access/i);
+  assert.equal(f.context.btosFindById_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',link.ROLE_PERMISSION_ID).GRANTED,true);
+  assert.ok(employee.employeeId);
+});
+
+test('employee role change is not committed when room-file access cannot be revoked',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const managerRole=f.context.btosRows_('ROLES').find(x=>x.ROLE_NAME==='Department Manager').ROLE_ID;
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-SCOPE',ROOM_ID:'ROOM-SCOPE',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-SCOPE',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({getAccess:()=> 'VIEW',revokePermissions:()=>{}});
+  assert.throws(()=>f.context.saveEmployee({employeeId:employee.employeeId,fullName:'Asha Rao',email:'asha@example.com',departmentId:ids.development,roleId:managerRole,status:'ACTIVE',designation:'Team member'}),/could not verify removal of room-file access/i);
+  assert.equal(f.context.btosFindById_('EMPLOYEES','EMPLOYEE_ID',employee.employeeId).ROLE_ID,ids.employeeRole);
 });

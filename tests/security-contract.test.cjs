@@ -87,7 +87,7 @@ test('admin UI operations use the authenticated RPC allowlist', () => {
 
 test('database-changing workflows serialize concurrent writes with the script lock',()=>{
   const files=['Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs'];
-  const required=['setEmployeeStatus','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
+  const required=['setEmployeeStatus','saveEmployee','seedBtosRoleDefaults','uploadCallRecording','uploadRoomAttachment','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
   const source=files.map(read).join('\n');
   required.forEach(name=>{
     const start=source.indexOf('function '+name+'(');
@@ -103,4 +103,13 @@ test('Drive entitlement revocation happens before employee deactivation is commi
   const body=modules.split('function setEmployeeStatus(')[1].split('\nfunction ')[0];
   assert.ok(body);
   assert.ok(body.indexOf('revokeBtosEmployeeDriveAccess_')<body.indexOf("btosUpdateStatus_('EMPLOYEES'"));
+});
+
+test('Drive root setup restricts general access and editor resharing',()=>{
+  const source=read('AdvancedFeatures.gs');
+  const setup=source.split('function initializeBtosDriveFolders(')[1].split('\\nfunction ')[0];
+  assert.ok(setup.includes('DriveApp.Access.PRIVATE'));
+  assert.ok(setup.includes('DriveApp.Permission.NONE'));
+  assert.ok(setup.includes('setShareableByEditors(false)'));
+  assert.ok(setup.includes('getSharingAccess()'));
 });

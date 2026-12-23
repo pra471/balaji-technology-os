@@ -1,20 +1,22 @@
-/** Remove an explicitly granted Drive permission, without treating unrelated files as failures. */
+/** Remove an explicit Drive permission and verify that the direct grant is gone. */
 function btosRemoveDriveAccess_(file,email) {
-  var permission;
-  if(typeof file.getAccess==='function') permission=file.getAccess(email);
-  else permission=DriveApp.Permission?DriveApp.Permission.VIEW:'VIEW';
-  if(!permission||permission===DriveApp.Permission?.NONE) return false;
-  var kind=String(permission).toUpperCase();
-  if(kind==='VIEW') file.removeViewer(email);
-  else if(kind==='EDIT') file.removeEditor(email);
-  else if(kind==='COMMENT') file.removeCommenter(email);
-  else throw new Error('The user has inherited or non-removable Drive access ('+kind+').');
+  if(typeof file.getAccess==='function'&&typeof file.revokePermissions==='function') {
+    var before=file.getAccess(email),kind=String(before||'NONE').toUpperCase();
+    if(!before||kind==='NONE') return false;
+    file.revokePermissions(email);
+    var after=file.getAccess(email);
+    if(after&&String(after).toUpperCase()!=='NONE') throw new Error('Direct Drive permission remains after revocation ('+String(after)+').');
+    return true;
+  }
+  // Test doubles and older Drive adapters may not expose the verification methods.
+  file.removeViewer(email);
   return true;
 }
 
 /** Advanced workspace features and administration read models. */
 
 function seedBtosRoleDefaults() {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_();
   var defaults={
     'Employee':[
@@ -75,6 +77,7 @@ function seedBtosRoleDefaults() {
   });
   btosAudit_(actor,'SEED','SETTINGS','ROLE_DEFAULTS','Default employee and department manager permissions checked.');
   return {success:true};
+  });
 }
 
 function getRolePermissionData() {
@@ -125,13 +128,17 @@ function uploadRoomAttachment(payload) {
   var file=DriveApp.getFolderById(folderId).createFile(blob);
   var id=btosId_('MSG');
   try {
-    btosShareRoomFile_(file,roomId);
-    btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+    btosWithLock_(function(){
+      var current=btosRequire_('ROOMS','CREATE');
+      if(!btosHasPermission_(current,'ROOMS','VIEW')||!btosCanAccessRoom_(current,roomId)) throw new Error('Room access changed before the upload completed.');
+      btosShareRoomFile_(file,roomId);
+      btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:current.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+      btosAudit_(current.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
+    });
   } catch(error) {
     try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished room attachment cleanup failed: '+cleanupError.message); }
     throw error;
   }
-  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
   return {success:true,messageId:id,fileName:file.getName()};
 }
 function getRoomMessagesDetailed(roomId) {
@@ -283,11 +290,20 @@ function initializeBtosDriveFolders() {
       try { folder=DriveApp.getFolderById(id); }
       catch(error) { folder=null; }
     }
-    if(!folder) {
-      folder=DriveApp.createFolder(item.name);
-      properties.setProperty(item.property,folder.getId());
-    }
-    result[item.property]={name:folder.getName(),id:folder.getId(),url:folder.getUrl()};
+    if(!folder) folder=DriveApp.createFolder(item.name);
+    // Files inherit folder-level general access. Keep these roots private and prevent editors from resharing.
+    folder.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
+    folder.setShareableByEditors(false);
+    if(String(folder.getSharingAccess())!=='PRIVATE') throw new Error('Drive folder '+item.name+' is not restricted to individual access.');
+    properties.setProperty(item.property,folder.getId());
+    result[item.property]={
+      name:folder.getName(),id:folder.getId(),url:folder.getUrl(),
+      ownerEmail:folder.getOwner()?folder.getOwner().getEmail():'',
+      sharingAccess:String(folder.getSharingAccess()),sharingPermission:String(folder.getSharingPermission()),
+      shareableByEditors:folder.isShareableByEditors(),
+      directEditors:folder.getEditors().map(function(user){return user.getEmail();}),
+      directViewers:folder.getViewers().map(function(user){return user.getEmail();})
+    };
   });
   btosAudit_(actor,'INITIALIZE','SETTINGS','DRIVE_FOLDERS','Configured restricted company Drive folders.');
   return {success:true,folders:result,sharing:'Restricted by default; individual files are shared only with authorised users.'};
@@ -301,8 +317,23 @@ function getBtosDriveFolderStatus() {
     ['BTOS_RECORDINGS_FOLDER_ID','Call recordings']
   ].forEach(function(item){
     var id=p.getProperty(item[0]),exists=false,name='';
-    if(id) { try { var f=DriveApp.getFolderById(id);exists=true;name=f.getName(); } catch(error) {} }
-    result[item[0]]={label:item[1],configured:exists,name:name};
+    var sharingAccess='',sharingPermission='',shareableByEditors=null;
+    if(id) {
+      try {
+        var f=DriveApp.getFolderById(id);exists=true;name=f.getName();
+        sharingAccess=String(f.getSharingAccess());sharingPermission=String(f.getSharingPermission());
+        shareableByEditors=f.isShareableByEditors();
+      } catch(error) {}
+    }
+    var ownerEmail='',directEditors=[],directViewers=[];
+    if(exists) {
+      try {
+        ownerEmail=f.getOwner()?f.getOwner().getEmail():'';
+        directEditors=f.getEditors().map(function(user){return user.getEmail();});
+        directViewers=f.getViewers().map(function(user){return user.getEmail();});
+      } catch(error) {}
+    }
+    result[item[0]]={label:item[1],configured:exists,name:name,ownerEmail:ownerEmail,sharingAccess:sharingAccess,sharingPermission:sharingPermission,shareableByEditors:shareableByEditors,directEditors:directEditors,directViewers:directViewers,restricted:exists&&sharingAccess==='PRIVATE'&&shareableByEditors===false};
   });
   return result;
 }
