@@ -482,12 +482,16 @@ function requestLeave(payload) {
 }
 function reviewLeave(requestId,status) {
   var actor=btosRequireAdmin_(), next=btosEnum_(status,['APPROVED','REJECTED'],'leave status');
-  var row=btosFindById_('LEAVE_REQUESTS','REQUEST_ID',requestId); if(!row) throw new Error('Leave request not found.');
-  row.STATUS=next; row.APPROVED_BY=actor;
-  btosUpdateRecord_('LEAVE_REQUESTS','REQUEST_ID',requestId,row);
-  btosNotifyEmployee_(row.EMPLOYEE_ID,'Leave request '+next.toLowerCase(), 'Your leave request from '+String(row.FROM_DATE).slice(0,10)+' to '+String(row.TO_DATE).slice(0,10)+' was '+next.toLowerCase()+'.');
-  btosAudit_(actor,'REVIEW','LEAVE',requestId,'Leave request '+next.toLowerCase()+'.');
-  return {success:true};
+  return btosWithLock_(function(){
+    var row=btosFindById_('LEAVE_REQUESTS','REQUEST_ID',requestId);
+    if(!row) throw new Error('Leave request not found.');
+    if(String(row.STATUS).toUpperCase()!=='PENDING') throw new Error('Only pending leave requests can be reviewed.');
+    row.STATUS=next; row.APPROVED_BY=actor;
+    btosUpdateRecord_('LEAVE_REQUESTS','REQUEST_ID',requestId,row);
+    btosNotifyEmployee_(row.EMPLOYEE_ID,'Leave request '+next.toLowerCase(), 'Your leave request from '+String(row.FROM_DATE).slice(0,10)+' to '+String(row.TO_DATE).slice(0,10)+' was '+next.toLowerCase()+'.');
+    btosAudit_(actor,'REVIEW','LEAVE',requestId,'Leave request '+next.toLowerCase()+'.');
+    return {success:true,status:next};
+  });
 }
 function listLeaveRequests() {
   var actor=btosRequire_('LEAVE','VIEW'), rows=btosRows_('LEAVE_REQUESTS');
