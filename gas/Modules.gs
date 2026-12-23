@@ -362,13 +362,19 @@ function uploadCallRecording(payload) {
   var file=DriveApp.getFolderById(driveId).createFile(blob);
   var id=btosId_('REC');
   try {
-    if(!actor.IS_ADMIN) file.addViewer(actor.EMAIL);
-    btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:call.CALL_ID,LEAD_ID:call.LEAD_ID,EMPLOYEE_ID:actor.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+    btosWithLock_(function(){
+      var current=btosRequire_('CALLS','CREATE');
+      if(!btosHasPermission_(current,'CALLS','VIEW')) throw new Error('Calls view permission was removed before upload completed.');
+      var currentCall=btosFindById_('CALL_LOGS','CALL_ID',payload.callId);
+      if(!currentCall||(!current.IS_ADMIN&&String(currentCall.EMPLOYEE_ID)!==String(current.EMPLOYEE_ID))) throw new Error('Call record access changed before upload completed.');
+      if(!current.IS_ADMIN) file.addViewer(current.EMAIL);
+      btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:currentCall.CALL_ID,LEAD_ID:currentCall.LEAD_ID,EMPLOYEE_ID:current.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+      btosAudit_(current.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded and shared with its authorised uploader.');
+    });
   } catch(error) {
     try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished recording cleanup failed: '+cleanupError.message); }
     throw new Error('The recording could not be shared with its authorised uploader and was not added to BTOS. Check the Drive folder sharing policy and retry.');
   }
-  btosAudit_(actor.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded and shared with its authorised uploader.');
   return {success:true,recordingId:id};
 }
 function listRecordings() {
