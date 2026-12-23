@@ -24,11 +24,11 @@ This matrix describes the source implementation on the `build/full-platform` bra
 ## Deliberate boundaries and remaining release work
 
 - Google Meet links are entered or pasted by the organiser. Automatic conference creation is not part of this release; it needs the Calendar advanced service, project/API enablement and an additional OAuth review.
-- The web app stays owner-only until actual employee account identity is proven in a separate controlled deployment.
+- The web app uses owner execution and requires a signed-in Google account at the Google access layer; BTOS employee authorization is then established by the registered mailbox OTP session. This is mailbox verification, not Google OIDC SSO. Real employee-account access and Google Drive sharing policies remain mandatory live acceptance checks.
 - Drive files are stored in administrator-configured folders and shared to authorised users; actual Workspace sharing policies must be verified with real accounts.
 - Chat is request/refresh based, not true push/realtime messaging.
 - Profile photos use HTTPS image URLs; direct photo upload/management is not included yet.
 - Bulk employee CSV import and paged audit-history browsing are not included in this build.
 - No live Apps Script deployment test, Workspace permission test, large-sheet load test or quota test has been performed from GitHub CI.
 
-The repository test harness validates source syntax, the inline UI script, domain rules and mocked service/security contracts. The latest successful CI run passed 68 tests and validated 12 Apps Script source files, one inline UI script and the manifest. Upload endpoints also require the relevant view permission so create-only roles cannot write to a workspace they cannot read. It cannot certify live Google Workspace behaviour.
+The repository test harness validates Apps Script and inline UI syntax, domain rules, mocked service/security contracts, OTP delivery and resend recovery, responsive breakpoints, request-scoped spreadsheet handle reuse, dashboard attendance state and client-side navigation caching. These checks cannot certify live Apps Script latency, browser rendering, Google Workspace identity policy, Drive sharing, quotas or production data scale. The acceptance test must record per-tab navigation durations in the live deployment.
