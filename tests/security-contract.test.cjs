@@ -104,3 +104,12 @@ test('Drive entitlement revocation happens before employee deactivation is commi
   assert.ok(body);
   assert.ok(body.indexOf('revokeBtosEmployeeDriveAccess_')<body.indexOf("btosUpdateStatus_('EMPLOYEES'"));
 });
+
+test('Drive root setup restricts general access and editor resharing',()=>{
+  const source=read('AdvancedFeatures.gs');
+  const setup=source.split('function initializeBtosDriveFolders(')[1].split('\\nfunction ')[0];
+  assert.ok(setup.includes('DriveApp.Access.PRIVATE'));
+  assert.ok(setup.includes('DriveApp.Permission.NONE'));
+  assert.ok(setup.includes('setShareableByEditors(false)'));
+  assert.ok(setup.includes('getSharingAccess()'));
+});
