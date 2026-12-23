@@ -90,9 +90,11 @@ test('database-changing workflows serialize concurrent writes with the script lo
   const required=['setEmployeeStatus','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
   const source=files.map(read).join('\\n');
   required.forEach(name=>{
-    const match=source.match(new RegExp('function\\s+'+name+'\\s*\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\\\}'));
-    assert.ok(match,'missing workflow '+name);
-    assert.match(match[1],/btosWithLock_\\(/,name+' must serialize its database writes');
+    const start=source.indexOf('function '+name+'(');
+    assert.notEqual(start,-1,'missing workflow '+name);
+    const next=source.indexOf('\\nfunction ',start+10);
+    const body=source.slice(start,next<0?source.length:next);
+    assert.ok(body.includes('btosWithLock_('),name+' must serialize its database writes');
   });
 });
 
