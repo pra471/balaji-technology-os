@@ -1,3 +1,17 @@
+/** Remove an explicitly granted Drive permission, without treating unrelated files as failures. */
+function btosRemoveDriveAccess_(file,email) {
+  var permission;
+  if(typeof file.getAccess==='function') permission=file.getAccess(email);
+  else permission=DriveApp.Permission?DriveApp.Permission.VIEW:'VIEW';
+  if(!permission||permission===DriveApp.Permission?.NONE) return false;
+  var kind=String(permission).toUpperCase();
+  if(kind==='VIEW') file.removeViewer(email);
+  else if(kind==='EDIT') file.removeEditor(email);
+  else if(kind==='COMMENT') file.removeCommenter(email);
+  else throw new Error('The user has inherited or non-removable Drive access ('+kind+').');
+  return true;
+}
+
 /** Advanced workspace features and administration read models. */
 
 function seedBtosRoleDefaults() {
@@ -222,7 +236,7 @@ function btosRevokeRoomFileAccessForEmail_(email,roomId) {
   var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID&&(!roomId||String(m.ROOM_ID)===String(roomId));}).map(function(m){return String(m.ATTACHMENT_ID);});
   var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
-    try { DriveApp.getFileById(id).removeViewer(address); }
+    try { btosRemoveDriveAccess_(DriveApp.getFileById(id),address); }
     catch(error) { failures.push(id);Logger.log('Room file access revocation failed for '+address+': '+error.message); }
   });
   if(failures.length) throw new Error('BTOS could not verify removal of room-file access for '+failures.length+' file(s). The membership or permission change was not saved. Resolve Drive sharing manually and retry.');
@@ -241,7 +255,7 @@ function btosRevokeCallRecordingAccessForEmail_(email) {
   var ids=btosRows_('RECORDINGS').filter(function(r){return !!r.DRIVE_FILE_ID;}).map(function(r){return String(r.DRIVE_FILE_ID);});
   var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
-    try { DriveApp.getFileById(id).removeViewer(address); }
+    try { btosRemoveDriveAccess_(DriveApp.getFileById(id),address); }
     catch(error) { failures.push(id);Logger.log('Recording access revocation failed for '+address+': '+error.message); }
   });
   if(failures.length) throw new Error('BTOS could not verify removal of recording access for '+failures.length+' file(s). The permission change was not saved. Resolve Drive sharing manually and retry.');
