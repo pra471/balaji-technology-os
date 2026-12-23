@@ -677,3 +677,16 @@ test('call recording upload is rolled back when Drive cannot grant uploader acce
   assert.equal(trashed,true);
   assert.equal(f.context.btosRows_('RECORDINGS').length,0);
 });
+
+
+test('recording list marks Drive links unavailable when sharing is blocked',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const salesRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Sales Executive').ROLE_ID;
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales,salesRole);
+  f.context.btosAppend_('RECORDINGS',{RECORDING_ID:'REC-ACCESS',CALL_ID:'CALL-ACCESS',LEAD_ID:'LEAD-ACCESS',EMPLOYEE_ID:employee.employeeId,DRIVE_FILE_ID:'FILE-ACCESS',FILE_NAME:'call.mp3',UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+  f.context.DriveApp.getFileById=()=>({addViewer:()=>{throw new Error('Sharing blocked.');},getUrl:()=> 'https://drive.google.com/file/d/FILE-ACCESS'});
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.listRecordings();
+  assert.equal(rows[0].FILE_URL,'');
+  assert.equal(rows[0].FILE_UNAVAILABLE,true);
+});
