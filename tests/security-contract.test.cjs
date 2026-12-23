@@ -87,7 +87,7 @@ test('admin UI operations use the authenticated RPC allowlist', () => {
 
 test('database-changing workflows serialize concurrent writes with the script lock',()=>{
   const files=['Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs'];
-  const required=['setEmployeeStatus','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
+  const required=['setEmployeeStatus','saveEmployee','seedBtosRoleDefaults','uploadCallRecording','uploadRoomAttachment','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
   const source=files.map(read).join('\n');
   required.forEach(name=>{
     const start=source.indexOf('function '+name+'(');
