@@ -721,15 +721,14 @@ test('private room membership is retained when direct file access revocation fai
   assert.equal(f.context.btosRows_('ROOM_MEMBERS').some(r=>r.ROOM_ID===room.roomId&&r.EMPLOYEE_ID===employee.employeeId&&r.STATUS==='ACTIVE'),true);
 });
 
-test('Drive revocation removes only explicit permissions and rejects inherited access',()=>{
+test('Drive revocation verifies explicit permissions and detects remaining grants',()=>{
   const f=buildFixture();
-  f.context.DriveApp.Permission={VIEW:'VIEW',EDIT:'EDIT',COMMENT:'COMMENT',NONE:'NONE'};
-  let removed='';
-  const none={getAccess:()=> 'NONE'};
+  const none={getAccess:()=> 'NONE',revokePermissions:()=>{throw new Error('Should not revoke an absent grant');}};
   assert.equal(f.context.btosRemoveDriveAccess_(none,'staff@example.com'),false);
-  const editor={getAccess:()=> 'EDIT',removeEditor:email=>{removed=email;}};
-  assert.equal(f.context.btosRemoveDriveAccess_(editor,'staff@example.com'),true);
-  assert.equal(removed,'staff@example.com');
-  const inherited={getAccess:()=> 'ORGANIZER'};
-  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/inherited or non-removable/i);
+  let revoked='';
+  const direct={getAccess:()=>revoked?'NONE':'VIEW',revokePermissions:email=>{revoked=email;}};
+  assert.equal(f.context.btosRemoveDriveAccess_(direct,'staff@example.com'),true);
+  assert.equal(revoked,'staff@example.com');
+  const inherited={getAccess:()=> 'VIEW',revokePermissions:()=>{}};
+  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/permission remains after revocation/i);
 });
