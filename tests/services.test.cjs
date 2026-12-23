@@ -633,3 +633,23 @@ test('dashboard attendance status changes from checked-in to checked-out',()=>{
   f.context.checkOut();
   assert.equal(f.context.getDashboardData().attendance,false);
 });
+
+
+test('room attachment sharing failures are surfaced instead of reported as successful',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const room=f.context.saveRoom({name:'Restricted Room',accessType:'COMPANY'});
+  const failingFile={addViewer:()=>{throw new Error('Sharing is restricted by Workspace policy.');}};
+  assert.throws(()=>f.context.btosShareRoomFile_(failingFile,room.roomId),/could not be shared with 1 authorised room member/i);
+});
+
+test('room messages do not expose Drive links when authorised-member sharing fails',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const room=f.context.saveRoom({name:'Company Room',accessType:'COMPANY'});
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-ATTACH',ROOM_ID:room.roomId,EMPLOYEE_ID:'ADMIN',MESSAGE:'Shared file',ATTACHMENT_ID:'FILE-ATTACH',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({addViewer:()=>{throw new Error('Sharing blocked.');},getUrl:()=> 'https://drive.google.com/file/d/FILE-ATTACH'});
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.getRoomMessagesDetailed(room.roomId);
+  assert.equal(rows[0].ATTACHMENT_URL,'');
+  assert.equal(rows[0].ATTACHMENT_UNAVAILABLE,true);
+});
