@@ -66,7 +66,9 @@ function buildFixture() {
   context.LockService={getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})};
   context.Utilities={
     getUuid:()=> String(++uid).padStart(8,'0')+'-0000-4000-8000-'+String(uid).padStart(12,'0'),
-    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
+    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10),
+    base64Decode:value=>Buffer.from(value,'base64'),
+    newBlob:(bytes,mimeType,name)=>({bytes,mimeType,name})
   };
   context.Logger={log:()=>{}};
   const removedDriveShares=[];
