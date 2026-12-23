@@ -557,6 +557,7 @@ test('leave requests reject overlapping pending or approved periods but allow se
   assert.ok(second.requestId);
   f.setActiveEmail('admin@balajitechnologies.in');
   f.context.reviewLeave(first.requestId,'REJECTED');
+  assert.throws(()=>f.context.reviewLeave(first.requestId,'APPROVED'),/only pending leave requests/i);
   f.setActiveEmail('asha@example.com');
   assert.ok(f.context.requestLeave({fromDate:'2026-12-22',toDate:'2026-12-24',reason:'After rejection'}).requestId);
 });
@@ -689,4 +690,13 @@ test('recording list marks Drive links unavailable when sharing is blocked',()=>
   const rows=f.context.listRecordings();
   assert.equal(rows[0].FILE_URL,'');
   assert.equal(rows[0].FILE_UNAVAILABLE,true);
+});
+
+
+test('expense approval is a one-way pending-only transition',()=>{
+  const f=buildFixture(); setup(f);
+  const expense=f.context.saveExpense({category:'Travel',description:'Client visit',amount:850,expenseDate:'2026-12-22'});
+  assert.equal(f.context.approveExpense(expense.expenseId,'APPROVED').status,'APPROVED');
+  assert.throws(()=>f.context.approveExpense(expense.expenseId,'REJECTED'),/only pending expenses/i);
+  assert.equal(f.context.btosFindById_('EXPENSES','EXPENSE_ID',expense.expenseId).APPROVAL_STATUS,'APPROVED');
 });
