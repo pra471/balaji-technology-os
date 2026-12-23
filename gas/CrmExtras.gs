@@ -1,5 +1,6 @@
 
 function updateLead(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('LEADS','EDIT'),id=btosText_(payload.leadId,80),lead=btosFindById_('LEADS','LEAD_ID',id);
   if(!lead) throw new Error('Lead not found.');
   if(!actor.IS_ADMIN&&String(lead.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot edit another employee’s lead.');
@@ -19,4 +20,6 @@ function updateLead(payload) {
   btosUpdateRecord_('LEADS','LEAD_ID',id,lead);
   btosAudit_(actor.EMAIL,'UPDATE','LEADS',id,'Lead updated: '+company);
   return {success:true,leadId:id};
+
+  });
 }

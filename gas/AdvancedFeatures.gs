@@ -1,3 +1,17 @@
+/** Remove an explicitly granted Drive permission, without treating unrelated files as failures. */
+function btosRemoveDriveAccess_(file,email) {
+  var permission;
+  if(typeof file.getAccess==='function') permission=file.getAccess(email);
+  else permission=DriveApp.Permission?DriveApp.Permission.VIEW:'VIEW';
+  if(!permission||permission===DriveApp.Permission?.NONE) return false;
+  var kind=String(permission).toUpperCase();
+  if(kind==='VIEW') file.removeViewer(email);
+  else if(kind==='EDIT') file.removeEditor(email);
+  else if(kind==='COMMENT') file.removeCommenter(email);
+  else throw new Error('The user has inherited or non-removable Drive access ('+kind+').');
+  return true;
+}
+
 /** Advanced workspace features and administration read models. */
 
 function seedBtosRoleDefaults() {
@@ -79,6 +93,7 @@ function listRoomMeetings(roomId) {
   return btosRows_('MEETINGS').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).map(btosSafeRecord_);
 }
 function saveMeetingNotes(payload) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('ROOMS','CREATE');
   if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission required.');
   var meeting=btosFindById_('MEETINGS','MEETING_ID',payload.meetingId);
@@ -87,6 +102,8 @@ function saveMeetingNotes(payload) {
   btosAppend_('MEETING_NOTES',{NOTE_ID:id,MEETING_ID:meeting.MEETING_ID,NOTES:btosText_(payload.notes,5000),ACTION_ITEMS:btosText_(payload.actionItems,3000),CREATED_BY:employee.EMAIL,CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'CREATE','MEETING_NOTES',id,'Meeting notes saved.');
   return {success:true,noteId:id};
+
+  });
 }
 function listMeetingNotes(meetingId) {
   var employee=btosRequire_('ROOMS','VIEW'), meeting=btosFindById_('MEETINGS','MEETING_ID',meetingId);
@@ -140,6 +157,7 @@ function getRoomMessagesDetailed(roomId) {
   });
 }
 function updateProjectStatus(projectId,status) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('PROJECTS','EDIT'), project=btosFindById_('PROJECTS','PROJECT_ID',projectId);
   if(!project) throw new Error('Project not found.');
   if(!actor.IS_ADMIN&&String(project.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot update this project.');
@@ -147,6 +165,8 @@ function updateProjectStatus(projectId,status) {
   btosUpdateRecord_('PROJECTS','PROJECT_ID',projectId,project);
   btosAudit_(actor.EMAIL,'STATUS_CHANGE','PROJECTS',projectId,'Project status changed to '+project.STATUS);
   return {success:true,status:project.STATUS};
+
+  });
 }
 function approveExpense(expenseId,status) {
   var actor=btosRequireAdmin_(),next=btosEnum_(status,['APPROVED','REJECTED'],'expense approval status');
@@ -161,6 +181,7 @@ function approveExpense(expenseId,status) {
   });
 }
 function addTaskComment(taskId,comment) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('TASKS','EDIT'),task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
   if(!btosCanAccessTask_(employee,task)) throw new Error('Task access denied.');
@@ -169,6 +190,8 @@ function addTaskComment(taskId,comment) {
   btosAppend_('TASK_COMMENTS',{COMMENT_ID:id,TASK_ID:taskId,EMPLOYEE_ID:employee.EMPLOYEE_ID,COMMENT:text,CREATED_AT:new Date()});
   btosAudit_(employee.EMAIL,'COMMENT','TASKS',taskId,'Task comment added.');
   return {success:true,commentId:id};
+
+  });
 }
 function listTaskComments(taskId) {
   var employee=btosRequire_('TASKS','VIEW'),task=btosFindById_('TASKS','TASK_ID',taskId);
@@ -207,14 +230,16 @@ function btosShareRoomFile_(file,roomId) {
 }
 
 /** Revokes direct Drive access when an employee loses a room-view entitlement or scope. */
-function btosRevokeRoomFileAccessForEmail_(email) {
+function btosRevokeRoomFileAccessForEmail_(email,roomId) {
   var address=String(email||'').trim().toLowerCase();
   if(!address) return;
-  var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID;}).map(function(m){return String(m.ATTACHMENT_ID);});
+  var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID&&(!roomId||String(m.ROOM_ID)===String(roomId));}).map(function(m){return String(m.ATTACHMENT_ID);});
+  var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
-    try { DriveApp.getFileById(id).removeViewer(address); }
-    catch(error) { Logger.log('Room file access revocation skipped for '+address+': '+error.message); }
+    try { btosRemoveDriveAccess_(DriveApp.getFileById(id),address); }
+    catch(error) { failures.push(id);Logger.log('Room file access revocation failed for '+address+': '+error.message); }
   });
+  if(failures.length) throw new Error('BTOS could not verify removal of room-file access for '+failures.length+' file(s). The membership or permission change was not saved. Resolve Drive sharing manually and retry.');
 }
 
 function btosRevokeRoomFileAccessForRole_(roleId) {
@@ -228,10 +253,12 @@ function btosRevokeCallRecordingAccessForEmail_(email) {
   var address=String(email||'').trim().toLowerCase();
   if(!address) return;
   var ids=btosRows_('RECORDINGS').filter(function(r){return !!r.DRIVE_FILE_ID;}).map(function(r){return String(r.DRIVE_FILE_ID);});
+  var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
-    try { DriveApp.getFileById(id).removeViewer(address); }
-    catch(error) { Logger.log('Recording access revocation skipped for '+address+': '+error.message); }
+    try { btosRemoveDriveAccess_(DriveApp.getFileById(id),address); }
+    catch(error) { failures.push(id);Logger.log('Recording access revocation failed for '+address+': '+error.message); }
   });
+  if(failures.length) throw new Error('BTOS could not verify removal of recording access for '+failures.length+' file(s). The permission change was not saved. Resolve Drive sharing manually and retry.');
 }
 
 function btosRevokeCallRecordingAccessForRole_(roleId) {
@@ -290,17 +317,18 @@ function getRoomMembers(roomId) {
   });
 }
 function removeRoomMember(roomId,employeeId) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(),room=btosFindById_('ROOMS','ROOM_ID',roomId);
   if(!room||String(room.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room not found.');
   if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Company and department room access is determined by scope, not individual membership removal.');
   var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId)&&String(m.STATUS).toUpperCase()==='ACTIVE';})[0];
   if(!membership) throw new Error('Active room membership not found.');
+  var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
+  if(employee) btosRevokeRoomFileAccessForEmail_(employee.EMAIL,roomId);
   membership.STATUS='INACTIVE';
   btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership);
-  btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){
-    try { var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);if(employee)file.removeViewer(employee.EMAIL); }
-    catch(error){Logger.log('Private room file access revocation skipped: '+error.message);}
-  });
   btosAudit_(actor,'REMOVE_MEMBER','ROOMS',roomId,'Member removed from private room: '+employeeId);
   return {success:true};
+
+  });
 }
