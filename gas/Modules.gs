@@ -343,7 +343,7 @@ function listRecordings() {
       var file=DriveApp.getFileById(String(r.DRIVE_FILE_ID));
       if(!actor.IS_ADMIN) file.addViewer(actor.EMAIL);
       item.FILE_URL=file.getUrl();
-    } catch(error) { item.FILE_URL=''; }
+    } catch(error) { item.FILE_URL=''; item.FILE_UNAVAILABLE=true; }
     return item;
   });
 }
