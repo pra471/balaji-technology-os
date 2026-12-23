@@ -154,7 +154,7 @@ function revokeBtosEmployeeDriveAccess_(email) {
   btosRows_('RECORDINGS').forEach(function(r){if(r.DRIVE_FILE_ID)ids.push(String(r.DRIVE_FILE_ID));});
   var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
-    try{DriveApp.getFileById(id).removeViewer(email);}
+    try{btosRemoveDriveAccess_(DriveApp.getFileById(id),email);}
     catch(error){failures.push(id);Logger.log('Drive viewer revocation failed for '+id+': '+error.message);}
   });
   if(failures.length) throw new Error('BTOS could not verify removal of Drive access for '+failures.length+' file(s). Employee access changes were not saved. Resolve Drive sharing manually and retry.');
