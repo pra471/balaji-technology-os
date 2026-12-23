@@ -132,7 +132,7 @@ function table(headers,rows,render){if(!rows||!rows.length)return empty('Nothing
 function head(page,action){const t=titles[page]||titles.dashboard;return '<div class="page-head"><div><div class="eyebrow">BALAJI TECHNOLOGY OS · '+esc(page)+'</div><h1>'+esc(t[0])+'</h1><p>'+esc(t[1])+'</p></div><div class="actions">'+(action||'')+'</div></div>';}
 function btn(label,action,kind){return '<button class="btn '+(kind||'')+'" data-action="'+esc(action)+'">'+esc(label)+'</button>';}
 function stat(label,value,note){return '<div class="card"><div class="stat-label">'+esc(label)+'</div><div class="stat-value">'+(value===null||value===undefined?'—':esc(value))+'</div><div class="stat-note">'+esc(note||'Live database records')+'</div></div>';}
-function setPage(page){if(!titles[page]||state.page===page)return;state.page=page;$('#sidebar').classList.remove('open');$('#primaryNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#breadcrumb').innerHTML='Workspace / <strong>'+esc(titles[page][0])+'</strong>';renderPage();}
+function setPage(page){if(!titles[page]||state.page===page)return;state.page=page;$('#sidebar').classList.remove('open');$$('#primaryNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#breadcrumb').innerHTML='Workspace / <strong>'+esc(titles[page][0])+'</strong>';renderPage();}
 async function renderPage(){
  const page=state.page,start=performance.now();
  $('#content').setAttribute('aria-busy','true');
