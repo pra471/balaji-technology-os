@@ -149,12 +149,16 @@ function updateProjectStatus(projectId,status) {
   return {success:true,status:project.STATUS};
 }
 function approveExpense(expenseId,status) {
-  var actor=btosRequireAdmin_(),expense=btosFindById_('EXPENSES','EXPENSE_ID',expenseId);
-  if(!expense) throw new Error('Expense not found.');
-  expense.APPROVAL_STATUS=btosEnum_(status,['APPROVED','REJECTED'],'expense approval status');
-  btosUpdateRecord_('EXPENSES','EXPENSE_ID',expenseId,expense);
-  btosAudit_(actor,'APPROVAL', 'EXPENSES',expenseId,'Expense '+expense.APPROVAL_STATUS.toLowerCase()+'.');
-  return {success:true,status:expense.APPROVAL_STATUS};
+  var actor=btosRequireAdmin_(),next=btosEnum_(status,['APPROVED','REJECTED'],'expense approval status');
+  return btosWithLock_(function(){
+    var expense=btosFindById_('EXPENSES','EXPENSE_ID',expenseId);
+    if(!expense) throw new Error('Expense not found.');
+    if(String(expense.APPROVAL_STATUS).toUpperCase()!=='PENDING') throw new Error('Only pending expenses can be reviewed.');
+    expense.APPROVAL_STATUS=next;
+    btosUpdateRecord_('EXPENSES','EXPENSE_ID',expenseId,expense);
+    btosAudit_(actor,'APPROVAL','EXPENSES',expenseId,'Expense '+next.toLowerCase()+'.');
+    return {success:true,status:next};
+  });
 }
 function addTaskComment(taskId,comment) {
   var employee=btosRequire_('TASKS','EDIT'),task=btosFindById_('TASKS','TASK_ID',taskId);
