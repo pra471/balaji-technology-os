@@ -160,15 +160,17 @@ function revokeBtosEmployeeDriveAccess_(email) {
   if(failures.length) throw new Error('BTOS could not verify removal of Drive access for '+failures.length+' file(s). Employee access changes were not saved. Resolve Drive sharing manually and retry.');
 }
 function setEmployeeStatus(employeeId,status) {
-  var actor=btosRequireAdmin_(),id=btosText_(employeeId,80);
-  var next=btosEnum_(status,['ACTIVE','INACTIVE'],'employee status');
-  if (!id || id==='ADMIN') throw new Error('Invalid employee identifier.');
-  var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',id);
-  if(!employee) throw new Error('Employee record not found.');
-  if(next==='INACTIVE') revokeBtosEmployeeDriveAccess_(employee.EMAIL);
-  btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
-  btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next+'; Drive file access was '+(next==='INACTIVE'?'revoked where directly shared':'not changed')+'.');
-  return {success:true,status:next};
+  return btosWithLock_(function() {
+    var actor=btosRequireAdmin_(),id=btosText_(employeeId,80);
+    var next=btosEnum_(status,['ACTIVE','INACTIVE'],'employee status');
+    if (!id || id==='ADMIN') throw new Error('Invalid employee identifier.');
+    var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',id);
+    if(!employee) throw new Error('Employee record not found.');
+    if(next==='INACTIVE') revokeBtosEmployeeDriveAccess_(employee.EMAIL);
+    btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
+    btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next+'; Drive file access was '+(next==='INACTIVE'?'revoked where directly shared':'not changed')+'.');
+    return {success:true,status:next};
+  });
 }
 function saveDepartment(payload) {
   return btosWithLock_(function() {
