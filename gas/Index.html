@@ -97,7 +97,7 @@ async function load(name,...args){
  if(cacheKey)state.inflight[cacheKey]=request;
  return request;
 }
-function clearBtosClientSession(){state.authToken='';state.bootstrap=null;sessionStorage.removeItem('btos-session-token');}
+function clearBtosClientSession(){state.authToken='';state.bootstrap=null;state.cache={};state.inflight={};sessionStorage.removeItem('btos-session-token');}
 function setLoginMode(enabled){document.querySelector('.shell').classList.toggle('auth-shell',!!enabled);$('#sidebar').classList.toggle('hidden',!!enabled);$('#notifyBtn').classList.toggle('hidden',!!enabled);$('#refreshBtn').classList.toggle('hidden',!!enabled);$('#logoutBtn').classList.toggle('hidden',!!enabled);}
 function renderLogin(message){
  setLoginMode(true);$('#connectionState').textContent='Sign in required';$('#breadcrumb').innerHTML='Balaji Technologies / <strong>Secure sign-in</strong>';$('#sideName').textContent='Not signed in';$('#sideEmail').textContent='Verify your registered email';
