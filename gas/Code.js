@@ -10,7 +10,8 @@ function btosRpc(sessionToken,methodName,args){
  if(args===undefined||args===null)args=[];
  if(!Array.isArray(args)||args.length>12)throw new Error('Invalid operation arguments.');
  var previous=BTOS_REQUEST_CONTEXT_;BTOS_REQUEST_CONTEXT_={email:email,authType:'EMAIL_OTP'};
- try{return handlers[methodName].apply(null,args);}finally{BTOS_REQUEST_CONTEXT_=previous||null;}
+ BTOS_REQUEST_DB_=null;BTOS_REQUEST_SHEETS_={};
+ try{return handlers[methodName].apply(null,args);}finally{BTOS_REQUEST_CONTEXT_=previous||null;BTOS_REQUEST_DB_=null;BTOS_REQUEST_SHEETS_={};}
 }
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
