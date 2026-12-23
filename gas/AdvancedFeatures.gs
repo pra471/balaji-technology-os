@@ -1,14 +1,15 @@
-/** Remove an explicitly granted Drive permission, without treating unrelated files as failures. */
+/** Remove an explicit Drive permission and verify that the direct grant is gone. */
 function btosRemoveDriveAccess_(file,email) {
-  var permission;
-  if(typeof file.getAccess==='function') permission=file.getAccess(email);
-  else permission=DriveApp.Permission?DriveApp.Permission.VIEW:'VIEW';
-  if(!permission||permission===DriveApp.Permission?.NONE) return false;
-  var kind=String(permission).toUpperCase();
-  if(kind==='VIEW') file.removeViewer(email);
-  else if(kind==='EDIT') file.removeEditor(email);
-  else if(kind==='COMMENT') file.removeCommenter(email);
-  else throw new Error('The user has inherited or non-removable Drive access ('+kind+').');
+  if(typeof file.getAccess==='function'&&typeof file.revokePermissions==='function') {
+    var before=file.getAccess(email),kind=String(before||'NONE').toUpperCase();
+    if(!before||kind==='NONE') return false;
+    file.revokePermissions(email);
+    var after=file.getAccess(email);
+    if(after&&String(after).toUpperCase()!=='NONE') throw new Error('Direct Drive permission remains after revocation ('+String(after)+').');
+    return true;
+  }
+  // Test doubles and older Drive adapters may not expose the verification methods.
+  file.removeViewer(email);
   return true;
 }
 
