@@ -720,3 +720,16 @@ test('private room membership is retained when direct file access revocation fai
   assert.throws(()=>f.context.removeRoomMember(room.roomId,employee.employeeId),/could not verify removal of room-file access/i);
   assert.equal(f.context.btosRows_('ROOM_MEMBERS').some(r=>r.ROOM_ID===room.roomId&&r.EMPLOYEE_ID===employee.employeeId&&r.STATUS==='ACTIVE'),true);
 });
+
+test('Drive revocation removes only explicit permissions and rejects inherited access',()=>{
+  const f=buildFixture();
+  f.context.DriveApp.Permission={VIEW:'VIEW',EDIT:'EDIT',COMMENT:'COMMENT',NONE:'NONE'};
+  let removed='';
+  const none={getAccess:()=> 'NONE'};
+  assert.equal(f.context.btosRemoveDriveAccess_(none,'staff@example.com'),false);
+  const editor={getAccess:()=> 'EDIT',removeEditor:email=>{removed=email;}};
+  assert.equal(f.context.btosRemoveDriveAccess_(editor,'staff@example.com'),true);
+  assert.equal(removed,'staff@example.com');
+  const inherited={getAccess:()=> 'ORGANIZER'};
+  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/inherited or non-removable/i);
+});
