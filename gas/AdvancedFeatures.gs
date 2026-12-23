@@ -1,20 +1,22 @@
-/** Remove an explicitly granted Drive permission, without treating unrelated files as failures. */
+/** Remove an explicit Drive permission and verify that the direct grant is gone. */
 function btosRemoveDriveAccess_(file,email) {
-  var permission;
-  if(typeof file.getAccess==='function') permission=file.getAccess(email);
-  else permission=DriveApp.Permission?DriveApp.Permission.VIEW:'VIEW';
-  if(!permission||permission===DriveApp.Permission?.NONE) return false;
-  var kind=String(permission).toUpperCase();
-  if(kind==='VIEW') file.removeViewer(email);
-  else if(kind==='EDIT') file.removeEditor(email);
-  else if(kind==='COMMENT') file.removeCommenter(email);
-  else throw new Error('The user has inherited or non-removable Drive access ('+kind+').');
+  if(typeof file.getAccess==='function'&&typeof file.revokePermissions==='function') {
+    var before=file.getAccess(email),kind=String(before||'NONE').toUpperCase();
+    if(!before||kind==='NONE') return false;
+    file.revokePermissions(email);
+    var after=file.getAccess(email);
+    if(after&&String(after).toUpperCase()!=='NONE') throw new Error('Direct Drive permission remains after revocation ('+String(after)+').');
+    return true;
+  }
+  // Test doubles and older Drive adapters may not expose the verification methods.
+  file.removeViewer(email);
   return true;
 }
 
 /** Advanced workspace features and administration read models. */
 
 function seedBtosRoleDefaults() {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_();
   var defaults={
     'Employee':[
@@ -75,6 +77,7 @@ function seedBtosRoleDefaults() {
   });
   btosAudit_(actor,'SEED','SETTINGS','ROLE_DEFAULTS','Default employee and department manager permissions checked.');
   return {success:true};
+  });
 }
 
 function getRolePermissionData() {
@@ -125,13 +128,17 @@ function uploadRoomAttachment(payload) {
   var file=DriveApp.getFolderById(folderId).createFile(blob);
   var id=btosId_('MSG');
   try {
-    btosShareRoomFile_(file,roomId);
-    btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+    btosWithLock_(function(){
+      var current=btosRequire_('ROOMS','CREATE');
+      if(!btosHasPermission_(current,'ROOMS','VIEW')||!btosCanAccessRoom_(current,roomId)) throw new Error('Room access changed before the upload completed.');
+      btosShareRoomFile_(file,roomId);
+      btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:current.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+      btosAudit_(current.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
+    });
   } catch(error) {
     try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished room attachment cleanup failed: '+cleanupError.message); }
     throw error;
   }
-  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
   return {success:true,messageId:id,fileName:file.getName()};
 }
 function getRoomMessagesDetailed(roomId) {
