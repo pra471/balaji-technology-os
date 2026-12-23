@@ -296,7 +296,14 @@ function initializeBtosDriveFolders() {
     folder.setShareableByEditors(false);
     if(String(folder.getSharingAccess())!=='PRIVATE') throw new Error('Drive folder '+item.name+' is not restricted to individual access.');
     properties.setProperty(item.property,folder.getId());
-    result[item.property]={name:folder.getName(),id:folder.getId(),url:folder.getUrl(),sharingAccess:String(folder.getSharingAccess()),sharingPermission:String(folder.getSharingPermission()),shareableByEditors:folder.isShareableByEditors()};
+    result[item.property]={
+      name:folder.getName(),id:folder.getId(),url:folder.getUrl(),
+      ownerEmail:folder.getOwner()?folder.getOwner().getEmail():'',
+      sharingAccess:String(folder.getSharingAccess()),sharingPermission:String(folder.getSharingPermission()),
+      shareableByEditors:folder.isShareableByEditors(),
+      directEditors:folder.getEditors().map(function(user){return user.getEmail();}),
+      directViewers:folder.getViewers().map(function(user){return user.getEmail();})
+    };
   });
   btosAudit_(actor,'INITIALIZE','SETTINGS','DRIVE_FOLDERS','Configured restricted company Drive folders.');
   return {success:true,folders:result,sharing:'Restricted by default; individual files are shared only with authorised users.'};
@@ -318,7 +325,15 @@ function getBtosDriveFolderStatus() {
         shareableByEditors=f.isShareableByEditors();
       } catch(error) {}
     }
-    result[item[0]]={label:item[1],configured:exists,name:name,sharingAccess:sharingAccess,sharingPermission:sharingPermission,shareableByEditors:shareableByEditors,restricted:exists&&sharingAccess==='PRIVATE'&&shareableByEditors===false};
+    var ownerEmail='',directEditors=[],directViewers=[];
+    if(exists) {
+      try {
+        ownerEmail=f.getOwner()?f.getOwner().getEmail():'';
+        directEditors=f.getEditors().map(function(user){return user.getEmail();});
+        directViewers=f.getViewers().map(function(user){return user.getEmail();});
+      } catch(error) {}
+    }
+    result[item[0]]={label:item[1],configured:exists,name:name,ownerEmail:ownerEmail,sharingAccess:sharingAccess,sharingPermission:sharingPermission,shareableByEditors:shareableByEditors,directEditors:directEditors,directViewers:directViewers,restricted:exists&&sharingAccess==='PRIVATE'&&shareableByEditors===false};
   });
   return result;
 }
