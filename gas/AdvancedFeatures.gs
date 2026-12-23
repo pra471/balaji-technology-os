@@ -290,11 +290,13 @@ function initializeBtosDriveFolders() {
       try { folder=DriveApp.getFolderById(id); }
       catch(error) { folder=null; }
     }
-    if(!folder) {
-      folder=DriveApp.createFolder(item.name);
-      properties.setProperty(item.property,folder.getId());
-    }
-    result[item.property]={name:folder.getName(),id:folder.getId(),url:folder.getUrl()};
+    if(!folder) folder=DriveApp.createFolder(item.name);
+    // Files inherit folder-level general access. Keep these roots private and prevent editors from resharing.
+    folder.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
+    folder.setShareableByEditors(false);
+    if(String(folder.getSharingAccess())!=='PRIVATE') throw new Error('Drive folder '+item.name+' is not restricted to individual access.');
+    properties.setProperty(item.property,folder.getId());
+    result[item.property]={name:folder.getName(),id:folder.getId(),url:folder.getUrl(),sharingAccess:String(folder.getSharingAccess()),sharingPermission:String(folder.getSharingPermission()),shareableByEditors:folder.isShareableByEditors()};
   });
   btosAudit_(actor,'INITIALIZE','SETTINGS','DRIVE_FOLDERS','Configured restricted company Drive folders.');
   return {success:true,folders:result,sharing:'Restricted by default; individual files are shared only with authorised users.'};
@@ -308,8 +310,15 @@ function getBtosDriveFolderStatus() {
     ['BTOS_RECORDINGS_FOLDER_ID','Call recordings']
   ].forEach(function(item){
     var id=p.getProperty(item[0]),exists=false,name='';
-    if(id) { try { var f=DriveApp.getFolderById(id);exists=true;name=f.getName(); } catch(error) {} }
-    result[item[0]]={label:item[1],configured:exists,name:name};
+    var sharingAccess='',sharingPermission='',shareableByEditors=null;
+    if(id) {
+      try {
+        var f=DriveApp.getFolderById(id);exists=true;name=f.getName();
+        sharingAccess=String(f.getSharingAccess());sharingPermission=String(f.getSharingPermission());
+        shareableByEditors=f.isShareableByEditors();
+      } catch(error) {}
+    }
+    result[item[0]]={label:item[1],configured:exists,name:name,sharingAccess:sharingAccess,sharingPermission:sharingPermission,shareableByEditors:shareableByEditors,restricted:exists&&sharingAccess==='PRIVATE'&&shareableByEditors===false};
   });
   return result;
 }
