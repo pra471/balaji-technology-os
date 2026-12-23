@@ -84,3 +84,21 @@ test('admin UI operations use the authenticated RPC allowlist', () => {
   assert.match(code,/'setDepartmentStatus':setDepartmentStatus/);
   assert.match(code,/'setRoleStatus':setRoleStatus/);
 });
+
+test('database-changing workflows serialize concurrent writes with the script lock',()=>{
+  const files=['Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs'];
+  const required=['setEmployeeStatus','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
+  const source=files.map(read).join('\\n');
+  required.forEach(name=>{
+    const match=source.match(new RegExp('function\\\\s+'+name+'\\\\s*\\\\([^)]*\\\\)\\\\s*\\\\{([\\\\s\\\\S]*?)\\\\n\\\\}'));
+    assert.ok(match,'missing workflow '+name);
+    assert.match(match[1],/btosWithLock_\\\\(/,name+' must serialize its database writes');
+  });
+});
+
+test('Drive entitlement revocation happens before employee deactivation is committed',()=>{
+  const modules=read('Modules.gs');
+  const body=modules.match(/function setEmployeeStatus\\([\\s\\S]*?\\n\\}/);
+  assert.ok(body);
+  assert.ok(body[0].indexOf('revokeBtosEmployeeDriveAccess_')<body[0].indexOf("btosUpdateStatus_('EMPLOYEES'"));
+});
