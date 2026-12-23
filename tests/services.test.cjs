@@ -732,3 +732,26 @@ test('Drive revocation verifies explicit permissions and detects remaining grant
   const inherited={getAccess:()=> 'VIEW',revokePermissions:()=>{}};
   assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/permission remains after revocation/i);
 });
+
+test('role permission reduction is not committed when a Drive grant remains',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const permission=f.context.btosRows_('PERMISSIONS').find(x=>x.MODULE==='ROOMS'&&x.ACTION==='VIEW');
+  const link=f.context.btosRows_('ROLE_PERMISSIONS').find(x=>x.ROLE_ID===ids.employeeRole&&x.PERMISSION_ID===permission.PERMISSION_ID);
+  assert.equal(link.GRANTED,true);
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-ROLE',ROOM_ID:'ROOM-ROLE',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-ROLE',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({getAccess:()=> 'VIEW',revokePermissions:()=>{}});
+  assert.throws(()=>f.context.setRolePermission(ids.employeeRole,permission.PERMISSION_ID,false),/permission remains after revocation/i);
+  assert.equal(f.context.btosFindById_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',link.ROLE_PERMISSION_ID).GRANTED,true);
+  assert.ok(employee.employeeId);
+});
+
+test('employee role change is not committed when room-file access cannot be revoked',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const managerRole=f.context.btosRows_('ROLES').find(x=>x.ROLE_NAME==='Department Manager').ROLE_ID;
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-SCOPE',ROOM_ID:'ROOM-SCOPE',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-SCOPE',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({getAccess:()=> 'VIEW',revokePermissions:()=>{}});
+  assert.throws(()=>f.context.saveEmployee({employeeId:employee.employeeId,fullName:'Asha Rao',email:'asha@example.com',departmentId:ids.development,roleId:managerRole,status:'ACTIVE',designation:'Team member'}),/permission remains after revocation/i);
+  assert.equal(f.context.btosFindById_('EMPLOYEES','EMPLOYEE_ID',employee.employeeId).ROLE_ID,ids.employeeRole);
+});
