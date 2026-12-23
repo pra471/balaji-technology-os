@@ -123,16 +123,18 @@ function saveEmployee(payload) {
       CREATED_BY:old ? old.CREATED_BY : actor,PROFILE_PHOTO_URL:input.photoUrl
     };
     if (old) {
-      btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',id,record);
       var oldEmail=String(old.EMAIL||'').trim().toLowerCase();
       var emailChanged=oldEmail!==input.email;
       var deactivated=String(old.STATUS).toUpperCase()==='ACTIVE'&&input.status==='INACTIVE';
       var roomScopeChanged=String(old.DEPARTMENT_ID)!==input.departmentId||String(old.ROLE_ID)!==input.roleId;
+      // Revoke direct file access before committing a change that removes the user's entitlement.
+      // A Drive failure aborts the employee update instead of silently leaving access behind.
       if(emailChanged||deactivated) revokeBtosEmployeeDriveAccess_(old.EMAIL);
       else {
         if(roomScopeChanged) btosRevokeRoomFileAccessForEmail_(old.EMAIL);
         if(String(old.STATUS).toUpperCase()==='ACTIVE'&&input.status==='ACTIVE'&&btosHasPermission_(old,'CALLS','VIEW')&&!btosHasPermission_(record,'CALLS','VIEW')) btosRevokeCallRecordingAccessForEmail_(old.EMAIL);
       }
+      btosUpdateRecord_('EMPLOYEES','EMPLOYEE_ID',id,record);
     } else btosAppend_('EMPLOYEES',record);
     btosAudit_(actor,old?'UPDATE':'CREATE','EMPLOYEES',id,'Employee profile saved: '+input.email);
     return {success:true,employeeId:id};
@@ -150,7 +152,12 @@ function revokeBtosEmployeeDriveAccess_(email) {
   var ids=[];
   btosRows_('ROOM_MESSAGES').forEach(function(m){if(m.ATTACHMENT_ID)ids.push(String(m.ATTACHMENT_ID));});
   btosRows_('RECORDINGS').forEach(function(r){if(r.DRIVE_FILE_ID)ids.push(String(r.DRIVE_FILE_ID));});
-  ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){try{DriveApp.getFileById(id).removeViewer(email);}catch(error){Logger.log('Drive viewer revocation skipped for '+id+': '+error.message);}});
+  var failures=[];
+  ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
+    try{DriveApp.getFileById(id).removeViewer(email);}
+    catch(error){failures.push(id);Logger.log('Drive viewer revocation failed for '+id+': '+error.message);}
+  });
+  if(failures.length) throw new Error('BTOS could not verify removal of Drive access for '+failures.length+' file(s). Employee access changes were not saved. Resolve Drive sharing manually and retry.');
 }
 function setEmployeeStatus(employeeId,status) {
   var actor=btosRequireAdmin_(),id=btosText_(employeeId,80);
@@ -158,8 +165,8 @@ function setEmployeeStatus(employeeId,status) {
   if (!id || id==='ADMIN') throw new Error('Invalid employee identifier.');
   var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',id);
   if(!employee) throw new Error('Employee record not found.');
-  btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
   if(next==='INACTIVE') revokeBtosEmployeeDriveAccess_(employee.EMAIL);
+  btosUpdateStatus_('EMPLOYEES','EMPLOYEE_ID',id,'STATUS',next);
   btosAudit_(actor,next==='ACTIVE'?'ACTIVATE':'DEACTIVATE','EMPLOYEES',id,'Employee status changed to '+next+'; Drive file access was '+(next==='INACTIVE'?'revoked where directly shared':'not changed')+'.');
   return {success:true,status:next};
 }
@@ -187,10 +194,11 @@ function setRolePermission(roleId,permissionId,granted) {
   if (String(role.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('Super Administrator permissions cannot be reduced here.');
   var isGranted=granted===true || String(granted).toUpperCase()==='TRUE' || String(granted)==='1';
   var existing=btosRows_('ROLE_PERMISSIONS').filter(function(r){return String(r.ROLE_ID)===String(roleId)&&String(r.PERMISSION_ID)===String(permissionId);})[0];
-  if (existing) { existing.GRANTED=isGranted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
-  else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
+  // Complete direct Drive revocation before committing a permission reduction.
   if(String(permission.MODULE).toUpperCase()==='ROOMS'&&String(permission.ACTION).toUpperCase()==='VIEW'&&!isGranted) btosRevokeRoomFileAccessForRole_(roleId);
   if(String(permission.MODULE).toUpperCase()==='CALLS'&&String(permission.ACTION).toUpperCase()==='VIEW'&&!isGranted) btosRevokeCallRecordingAccessForRole_(roleId);
+  if (existing) { existing.GRANTED=isGranted; btosUpdateRecord_('ROLE_PERMISSIONS','ROLE_PERMISSION_ID',existing.ROLE_PERMISSION_ID,existing); }
+  else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
   btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+isGranted);
   return {success:true};
 }
