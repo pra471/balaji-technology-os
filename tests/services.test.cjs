@@ -730,7 +730,7 @@ test('Drive revocation verifies explicit permissions and detects remaining grant
   assert.equal(f.context.btosRemoveDriveAccess_(direct,'staff@example.com'),true);
   assert.equal(revoked,'staff@example.com');
   const inherited={getAccess:()=> 'VIEW',revokePermissions:()=>{}};
-  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/could not verify removal of room-file access/i);
+  assert.throws(()=>f.context.btosRemoveDriveAccess_(inherited,'staff@example.com'),/Direct Drive permission remains after revocation/i);
 });
 
 test('role permission reduction is not committed when a Drive grant remains',()=>{
