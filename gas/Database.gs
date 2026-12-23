@@ -1,12 +1,18 @@
 /** Spreadsheet repository. High-contention multi-step writes use a script lock. */
+var BTOS_REQUEST_DB_ = null;
+var BTOS_REQUEST_SHEETS_ = {};
 function getBtosDatabase_() {
+  if (BTOS_REQUEST_DB_) return BTOS_REQUEST_DB_;
   var id = PropertiesService.getScriptProperties().getProperty(BTOS.DB_PROPERTY);
   if (!id) throw new Error('Company database is not configured. Run setupDatabase_() once or set BTOS_DATABASE_ID.');
-  return SpreadsheetApp.openById(id);
+  BTOS_REQUEST_DB_ = SpreadsheetApp.openById(id);
+  return BTOS_REQUEST_DB_;
 }
 function getBtosSheet_(name) {
+  if (BTOS_REQUEST_SHEETS_[name]) return BTOS_REQUEST_SHEETS_[name];
   var sheet = getBtosDatabase_().getSheetByName(name);
   if (!sheet) throw new Error('Required database sheet is missing: ' + name);
+  BTOS_REQUEST_SHEETS_[name] = sheet;
   return sheet;
 }
 function btosHeaders_(sheet) {

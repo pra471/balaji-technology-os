@@ -418,6 +418,7 @@ function updateTaskStatus(taskId,status) {
 }
 
 /* ATTENDANCE, DAILY REPORTS AND LEAVE */
+function btosAttendanceDate_(value) { return String(value || '').slice(0,10); }
 function getMyAttendance() {
   var employee=btosRequire_('ATTENDANCE','VIEW');
   return btosRows_('ATTENDANCE').filter(function(r){return employee.IS_ADMIN?true:String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).slice(-100).reverse().map(btosSafeRecord_);
@@ -425,7 +426,7 @@ function getMyAttendance() {
 function checkIn() {
   var employee=btosRequire_('ATTENDANCE','CREATE'), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   return btosWithLock_(function(){
-    var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;});
+    var duplicate=btosRows_('ATTENDANCE').some(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&btosAttendanceDate_(r.DATE)===today&&!r.CHECK_OUT;});
     if(duplicate) throw new Error('You already have an open attendance session today.');
     var id=btosId_('ATT');
     btosAppend_('ATTENDANCE',{ATTENDANCE_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,CHECK_IN:new Date(),CHECK_OUT:'',WORK_DURATION:'',STATUS:'PRESENT',DATE:today});
@@ -589,7 +590,8 @@ function getDashboardData() {
   var invoices=isAdmin?btosRows_('INVOICES'):[];
   var expenses=isAdmin?btosRows_('EXPENSES'):[];
   var now=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
-  var attendance=(isAdmin||btosHasPermission_(employee,'ATTENDANCE','VIEW'))?btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===now;}):[];
+  var canViewAttendance=isAdmin||btosHasPermission_(employee,'ATTENDANCE','VIEW');
+  var attendance=canViewAttendance?btosRows_('ATTENDANCE').filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&btosAttendanceDate_(r.DATE)===now;}):[];
   var calls=canCalls?visible('CALL_LOGS','EMPLOYEE_ID'):[];
   var callsToday=calls.filter(function(r){return String(r.CALL_DATE).slice(0,10)===now;}).length;
   return {
@@ -597,7 +599,7 @@ function getDashboardData() {
     counts:{employees:isAdmin?btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).length:null,leads:canLeads?leads.length:null,projects:canProjects?projects.length:null,tasks:canTasks?tasks.length:null,tasksOpen:canTasks?tasks.filter(function(t){return String(t.STATUS).toUpperCase()!=='DONE';}).length:null,callsToday:canCalls?callsToday:null,rooms:isAdmin?btosRows_('ROOMS').length:null},
     tasks:tasks.slice(-8).reverse().map(btosSafeRecord_),
     announcements:(isAdmin||btosHasPermission_(employee,'ANNOUNCEMENTS','VIEW'))?btosRows_('ANNOUNCEMENTS').filter(function(a){return String(a.STATUS).toUpperCase()==='PUBLISHED';}).slice(-5).reverse().map(btosSafeRecord_):[],
-    attendance:attendance.length?btosSafeRecord_(attendance[attendance.length-1]):null,
+    attendance:canViewAttendance?attendance.some(function(r){return !r.CHECK_OUT;}):null,
     finance:isAdmin?{invoiced:invoices.reduce(function(s,r){return s+Number(r.TOTAL_AMOUNT||0);},0),expenses:expenses.reduce(function(s,r){return s+Number(r.AMOUNT||0);},0)}:null
   };
 }

@@ -4,7 +4,7 @@ A modular internal operations platform for Balaji Technologies, built on Google 
 
 ## Status
 
-Platform baseline plus a proposed employee email-code authentication layer on `feat/employee-email-otp-auth`. The authentication candidate must pass CI and Apps Script test-deployment checks before employee use. This branch has not been pushed to Apps Script.
+The `build/full-platform` implementation is the current development baseline. The release candidate is being hardened for responsive layouts, faster repeat navigation, request-scoped spreadsheet access and end-to-end acceptance testing. A passing local or GitHub test suite does not replace validation in the live Apps Script and Google Workspace environment.
 
 ## Principles
 
