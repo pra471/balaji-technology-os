@@ -624,3 +624,12 @@ test('call recording upload requires both call create and view permissions',()=>
   f.setActiveEmail('asha@example.com');
   assert.throws(()=>f.context.uploadCallRecording({callId:'CALL-1',base64:'aGVsbG8=',mimeType:'audio/mpeg',fileName:'call.mp3'}),/Calls view permission/i);
 });
+
+test('dashboard attendance status changes from checked-in to checked-out',()=>{
+  const f=buildFixture();setup(f);
+  f.setActiveEmail('admin@balajitechnologies.in');
+  f.context.checkIn();
+  assert.equal(f.context.getDashboardData().attendance,true);
+  f.context.checkOut();
+  assert.equal(f.context.getDashboardData().attendance,false);
+});
