@@ -323,10 +323,15 @@ function uploadCallRecording(payload) {
   if (!/^audio\/(mpeg|mp4|wav|ogg|webm)$/i.test(mime)) throw new Error('Unsupported recording format.');
   var bytes=Utilities.base64Decode(base64), blob=Utilities.newBlob(bytes,mime,btosText_(payload.fileName,150)||('call-'+call.CALL_ID));
   var file=DriveApp.getFolderById(driveId).createFile(blob);
-  if(!actor.IS_ADMIN&&btosHasPermission_(actor,'CALLS','VIEW')){try{file.addViewer(actor.EMAIL);}catch(error){Logger.log('Recording uploader sharing could not be added: '+error.message);}}
   var id=btosId_('REC');
-  btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:call.CALL_ID,LEAD_ID:call.LEAD_ID,EMPLOYEE_ID:actor.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
-  btosAudit_(actor.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded to configured company Drive folder.');
+  try {
+    if(!actor.IS_ADMIN) file.addViewer(actor.EMAIL);
+    btosAppend_('RECORDINGS',{RECORDING_ID:id,CALL_ID:call.CALL_ID,LEAD_ID:call.LEAD_ID,EMPLOYEE_ID:actor.EMPLOYEE_ID,DRIVE_FILE_ID:file.getId(),FILE_NAME:file.getName(),UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+  } catch(error) {
+    try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished recording cleanup failed: '+cleanupError.message); }
+    throw new Error('The recording could not be shared with its authorised uploader and was not added to BTOS. Check the Drive folder sharing policy and retry.');
+  }
+  btosAudit_(actor.EMAIL,'UPLOAD','RECORDINGS',id,'Call recording uploaded and shared with its authorised uploader.');
   return {success:true,recordingId:id};
 }
 function listRecordings() {
