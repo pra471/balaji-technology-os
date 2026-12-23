@@ -88,11 +88,11 @@ test('admin UI operations use the authenticated RPC allowlist', () => {
 test('database-changing workflows serialize concurrent writes with the script lock',()=>{
   const files=['Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs'];
   const required=['setEmployeeStatus','saveDepartment','saveRole','setRolePermission','saveRoom','addRoomMember','postRoomMessage','createRoomMeeting','saveLead','logCall','reviewRecording','saveProject','saveTask','updateTaskStatus','submitDailyReport','saveInvoice','saveExpense','publishAnnouncement','markNotificationRead','setDepartmentStatus','setRoleStatus','removeRoomMember','saveMeetingNotes','updateProjectStatus','addTaskComment','updateLeadStatus','updateLead','updateProject','updateTask'];
-  const source=files.map(read).join('\\n');
+  const source=files.map(read).join('\n');
   required.forEach(name=>{
     const start=source.indexOf('function '+name+'(');
     assert.notEqual(start,-1,'missing workflow '+name);
-    const next=source.indexOf('\\nfunction ',start+10);
+    const next=source.indexOf('\nfunction ',start+10);
     const body=source.slice(start,next<0?source.length:next);
     assert.ok(body.includes('btosWithLock_('),name+' must serialize its database writes');
   });
@@ -100,7 +100,7 @@ test('database-changing workflows serialize concurrent writes with the script lo
 
 test('Drive entitlement revocation happens before employee deactivation is committed',()=>{
   const modules=read('Modules.gs');
-  const body=modules.match(/function setEmployeeStatus\\([\\s\\S]*?\\n\\}/);
+  const body=modules.split('function setEmployeeStatus(')[1].split('\nfunction ')[0];
   assert.ok(body);
-  assert.ok(body[0].indexOf('revokeBtosEmployeeDriveAccess_')<body[0].indexOf("btosUpdateStatus_('EMPLOYEES'"));
+  assert.ok(body.indexOf('revokeBtosEmployeeDriveAccess_')<body.indexOf("btosUpdateStatus_('EMPLOYEES'"));
 });
