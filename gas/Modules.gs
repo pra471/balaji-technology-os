@@ -171,6 +171,7 @@ function setEmployeeStatus(employeeId,status) {
   return {success:true,status:next};
 }
 function saveDepartment(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,500);
   if (!name) throw new Error('Department name is required.');
   if (btosRows_('DEPARTMENTS').some(function(r){return String(r.DEPARTMENT_NAME).toLowerCase()===name.toLowerCase();})) throw new Error('Department already exists.');
@@ -178,8 +179,11 @@ function saveDepartment(payload) {
   btosAppend_('DEPARTMENTS',{DEPARTMENT_ID:id,DEPARTMENT_NAME:name,DESCRIPTION:description,STATUS:'ACTIVE',CREATED_AT:new Date()});
   btosAudit_(actor,'CREATE','DEPARTMENTS',id,'Department created: '+name);
   return {success:true,departmentId:id};
+
+  });
 }
 function saveRole(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,500);
   if (!name) throw new Error('Role name is required.');
   if (btosRows_('ROLES').some(function(r){return String(r.ROLE_NAME).toLowerCase()===name.toLowerCase();})) throw new Error('Role already exists.');
@@ -187,8 +191,11 @@ function saveRole(payload) {
   btosAppend_('ROLES',{ROLE_ID:id,ROLE_NAME:name,DESCRIPTION:description,IS_SYSTEM_ROLE:false,STATUS:'ACTIVE',CREATED_AT:new Date()});
   btosAudit_(actor,'CREATE','ROLES',id,'Role created: '+name);
   return {success:true,roleId:id};
+
+  });
 }
 function setRolePermission(roleId,permissionId,granted) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), role=btosFindById_('ROLES','ROLE_ID',roleId), permission=btosFindById_('PERMISSIONS','PERMISSION_ID',permissionId);
   if (!role || !permission) throw new Error('Role or permission not found.');
   if (String(role.ROLE_NAME).toLowerCase()==='super administrator') throw new Error('Super Administrator permissions cannot be reduced here.');
@@ -201,6 +208,8 @@ function setRolePermission(roleId,permissionId,granted) {
   else btosAppend_('ROLE_PERMISSIONS',{ROLE_PERMISSION_ID:btosId_('RP'),ROLE_ID:roleId,PERMISSION_ID:permissionId,GRANTED:isGranted});
   btosAudit_(actor,'PERMISSION_CHANGE','ROLES',roleId,permission.MODULE+'.'+permission.ACTION+'='+isGranted);
   return {success:true};
+
+  });
 }
 
 /* PRIVATE DEPARTMENT ROOMS */
@@ -218,6 +227,7 @@ function getRooms() {
   }).map(btosSafeRecord_);
 }
 function saveRoom(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), name=btosText_(payload && payload.name,100), description=btosText_(payload && payload.description,1000);
   var access=btosEnum_(payload && payload.accessType || 'PRIVATE',['PRIVATE','DEPARTMENT','COMPANY'],'room access type');
   var departmentId=btosText_(payload && payload.departmentId,80);
@@ -230,8 +240,11 @@ function saveRoom(payload) {
   // Department room access is derived from DEPARTMENT_ID; no per-user membership rows are needed.
   btosAudit_(actor,'CREATE','ROOMS',id,'Room created: '+name);
   return {success:true,roomId:id};
+
+  });
 }
 function addRoomMember(roomId,employeeId) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), room=btosFindById_('ROOMS','ROOM_ID',roomId), employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
   if (!room || String(room.STATUS).toUpperCase()!=='ACTIVE' || !employee || String(employee.STATUS).toUpperCase()!=='ACTIVE') throw new Error('Active room and employee are required.');
   if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Individual members can only be assigned to private rooms.');
@@ -243,6 +256,8 @@ function addRoomMember(roomId,employeeId) {
     btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){try{DriveApp.getFileById(String(m.ATTACHMENT_ID)).addViewer(employee.EMAIL);}catch(error){Logger.log('Room file share failed: '+error.message);}});
   }
   return {success:true};
+
+  });
 }
 function btosCanAccessRoom_(employee,roomId) {
   var room=btosFindById_('ROOMS','ROOM_ID',roomId);
@@ -260,6 +275,7 @@ function getRoomMessages(roomId) {
   return btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId);}).slice(-100).map(btosSafeRecord_);
 }
 function postRoomMessage(roomId,message) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('ROOMS','CREATE');
   if(!btosHasPermission_(employee,'ROOMS','VIEW')) throw new Error('Room view permission is required to post messages.');
   if (!btosCanAccessRoom_(employee,roomId)) throw new Error('You are not a member of this private room.');
@@ -267,8 +283,11 @@ function postRoomMessage(roomId,message) {
   var id=btosId_('MSG');
   btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:text,ATTACHMENT_ID:'',CREATED_AT:new Date()});
   return {success:true,messageId:id};
+
+  });
 }
 function createRoomMeeting(payload) {
+  return btosWithLock_(function() {
   var actor=btosCurrentEmployee_(), roomId=btosText_(payload && payload.roomId,80);
   if (!btosHasPermission_(actor,'ROOMS','VIEW') || !btosCanAccessRoom_(actor,roomId) || !btosHasPermission_(actor,'ROOMS','CREATE')) throw new Error('Room access required.');
   var title=btosText_(payload.title,150), link=btosText_(payload.meetLink,500);
@@ -283,6 +302,8 @@ function createRoomMeeting(payload) {
   btosAppend_('MEETINGS',{MEETING_ID:id,ROOM_ID:roomId,TITLE:title,AGENDA:btosText_(payload.agenda,2000),MEET_LINK:link,START_TIME:startText,END_TIME:endText,CREATED_BY:actor.EMAIL,STATUS:'SCHEDULED'});
   btosAudit_(actor.EMAIL,'CREATE','MEETINGS',id,'Meeting created: '+title);
   return {success:true,meetingId:id};
+
+  });
 }
 
 /* LEADS, CALLING AND RECORDINGS */
@@ -293,6 +314,7 @@ function getLeads() {
   return rows.map(btosSafeRecord_);
 }
 function saveLead(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('LEADS','CREATE');
   var company=btosText_(payload.companyName,150), contact=btosText_(payload.contactName,120);
   if (!company || !contact) throw new Error('Company and contact name are required.');
@@ -303,8 +325,11 @@ function saveLead(payload) {
   btosAppend_('LEADS',{LEAD_ID:id,COMPANY_NAME:company,CONTACT_NAME:contact,PHONE:btosText_(payload.phone,40),EMAIL:payload.email?btosEmail_(payload.email):'',SERVICE_REQUIRED:btosText_(payload.serviceRequired,200),SOURCE:btosText_(payload.source,100),ASSIGNED_TO:assignee,STATUS:status,FOLLOW_UP_DATE:btosIsoDate_(payload.followUpDate,'lead follow-up date',false),CREATED_AT:new Date(),CREATED_BY:actor.EMAIL});
   btosAudit_(actor.EMAIL,'CREATE','LEADS',id,'Lead created: '+company);
   return {success:true,leadId:id};
+
+  });
 }
 function logCall(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('CALLS','CREATE'), lead=btosFindById_('LEADS','LEAD_ID',payload.leadId);
   if (!lead) throw new Error('Lead not found.');
   if (!actor.IS_ADMIN && String(lead.ASSIGNED_TO)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot log calls for another employee’s lead.');
@@ -312,6 +337,8 @@ function logCall(payload) {
   btosAppend_('CALL_LOGS',{CALL_ID:id,LEAD_ID:payload.leadId,EMPLOYEE_ID:actor.EMPLOYEE_ID,CALL_DATE:new Date(),DURATION:Math.max(0,Number(payload.duration)||0),OUTCOME:btosText_(payload.outcome,80),REMARKS:btosText_(payload.remarks,2000),FOLLOW_UP_DATE:btosIsoDate_(payload.followUpDate,'call follow-up date',false),CREATED_AT:new Date()});
   btosAudit_(actor.EMAIL,'CREATE','CALLS',id,'Call logged for lead '+payload.leadId);
   return {success:true,callId:id};
+
+  });
 }
 function listCallLogs() {
   var actor=btosRequire_('CALLS','VIEW'), rows=btosRows_('CALL_LOGS');
@@ -356,11 +383,14 @@ function listRecordings() {
   });
 }
 function reviewRecording(recordingId,status,notes) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), next=btosEnum_(status,['REVIEWED','NEEDS_FOLLOWUP'],'recording review status');
   var rec=btosFindById_('RECORDINGS','RECORDING_ID',recordingId); if(!rec) throw new Error('Recording not found.');
   rec.REVIEW_STATUS=next; btosUpdateRecord_('RECORDINGS','RECORDING_ID',recordingId,rec);
   btosAudit_(actor,'REVIEW','RECORDINGS',recordingId,btosText_(notes,1000));
   return {success:true};
+
+  });
 }
 
 /* PROJECTS AND TASKS */
@@ -370,6 +400,7 @@ function listProjects() {
   return rows.map(btosSafeRecord_);
 }
 function saveProject(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('PROJECTS','CREATE'), name=btosText_(payload.projectName,150), client=btosText_(payload.clientName,150);
   if(!name) throw new Error('Project name is required.');
   var manager=actor.IS_ADMIN?btosText_(payload.projectManager,80):actor.EMPLOYEE_ID;
@@ -380,6 +411,8 @@ function saveProject(payload) {
   btosAppend_('PROJECTS',{PROJECT_ID:id,PROJECT_NAME:name,CLIENT_NAME:client,DESCRIPTION:btosText_(payload.description,3000),PROJECT_MANAGER:manager,START_DATE:startDate,DEADLINE:deadline,STATUS:btosEnum_(payload.status||'PLANNED',['PLANNED','ACTIVE','ON_HOLD','COMPLETED','CANCELLED'],'project status'),CREATED_AT:new Date()});
   btosAudit_(actor.EMAIL,'CREATE','PROJECTS',id,'Project created: '+name);
   return {success:true,projectId:id};
+
+  });
 }
 function btosCanAccessTask_(employee,task) {
   if(employee.IS_ADMIN) return true;
@@ -392,6 +425,7 @@ function listTasks() {
   return rows.map(btosSafeRecord_);
 }
 function saveTask(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('TASKS','CREATE'), title=btosText_(payload.title,180);
   if(!title) throw new Error('Task title is required.');
   var canAssign=actor.IS_ADMIN||btosHasPermission_(actor,'TASKS','ASSIGN');
@@ -419,8 +453,11 @@ function saveTask(payload) {
   if(assignee&&String(assignee)!==String(actor.EMPLOYEE_ID)) btosNotifyEmployee_(assignee,'New task assigned','You have been assigned: '+title+(deadline?' · Due '+deadline:''));
   btosAudit_(actor.EMAIL,'CREATE','TASKS',id,'Task created: '+title);
   return {success:true,taskId:id};
+
+  });
 }
 function updateTaskStatus(taskId,status) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('TASKS','EDIT'), task=btosFindById_('TASKS','TASK_ID',taskId);
   if(!task) throw new Error('Task not found.');
   if(!btosCanAccessTask_(actor,task)) throw new Error('Task access denied.');
@@ -428,6 +465,8 @@ function updateTaskStatus(taskId,status) {
   btosUpdateRecord_('TASKS','TASK_ID',taskId,task);
   btosAudit_(actor.EMAIL,'STATUS_CHANGE','TASKS',taskId,'Task status changed to '+task.STATUS);
   return {success:true,status:task.STATUS};
+
+  });
 }
 
 /* ATTENDANCE, DAILY REPORTS AND LEAVE */
@@ -461,11 +500,14 @@ function checkOut() {
   });
 }
 function submitDailyReport(payload) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('DAILY_REPORTS','CREATE'), id=btosId_('REPORT');
   var work=btosText_(payload.workCompleted,3000); if(!work) throw new Error('Work completed is required.');
   btosAppend_('DAILY_REPORTS',{REPORT_ID:id,EMPLOYEE_ID:employee.EMPLOYEE_ID,REPORT_DATE:Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd'),WORK_COMPLETED:work,CHALLENGES:btosText_(payload.challenges,2000),NEXT_DAY_PLAN:btosText_(payload.nextDayPlan,2000),SUBMITTED_AT:new Date()});
   btosAudit_(employee.EMAIL,'CREATE','DAILY_REPORTS',id,'Daily report submitted.');
   return {success:true,reportId:id};
+
+  });
 }
 function requestLeave(payload) {
   var employee=btosRequire_('LEAVE','CREATE');
@@ -509,6 +551,7 @@ function listLeaveRequests() {
 
 /* ACCOUNTS */
 function saveInvoice(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('ACCOUNTS','CREATE'), totals=btosInvoiceTotals_(payload.amount,payload.gstRate||0), id=btosId_('INV');
   if(totals.amount<=0) throw new Error('Invoice amount must be greater than zero.');
   var client=btosText_(payload.clientName,150); if(!client) throw new Error('Client name is required.');
@@ -520,6 +563,8 @@ function saveInvoice(payload) {
   btosAppend_('INVOICES',{INVOICE_ID:id,CLIENT_NAME:client,PROJECT_ID:projectId,AMOUNT:totals.amount,GST_AMOUNT:totals.gstAmount,TOTAL_AMOUNT:totals.totalAmount,ISSUE_DATE:issueDate,DUE_DATE:dueDate,STATUS:'UNPAID'});
   btosAudit_(actor.EMAIL,'CREATE','INVOICES',id,'Invoice created for '+client);
   return {success:true,invoiceId:id,totals:totals};
+
+  });
 }
 function recordPayment(payload) {
   var actor=btosRequire_('ACCOUNTS','CREATE'), invoice=btosFindById_('INVOICES','INVOICE_ID',payload.invoiceId);
@@ -540,6 +585,7 @@ function recordPayment(payload) {
   });
 }
 function saveExpense(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('ACCOUNTS','CREATE'), amount=btosMoney_(payload.amount,'expense amount');
   if(amount<=0) throw new Error('Expense amount must be greater than zero.');
   var category=btosText_(payload.category,100); if(!category) throw new Error('Expense category is required.');
@@ -548,6 +594,8 @@ function saveExpense(payload) {
   btosAppend_('EXPENSES',{EXPENSE_ID:id,CATEGORY:category,DESCRIPTION:btosText_(payload.description,1000),AMOUNT:amount,EXPENSE_DATE:expenseDate,RECORDED_BY:actor.EMAIL,APPROVAL_STATUS:'PENDING'});
   btosAudit_(actor.EMAIL,'CREATE','EXPENSES',id,'Expense recorded.');
   return {success:true,expenseId:id};
+
+  });
 }
 function getAccountsData() {
   btosRequire_('ACCOUNTS','VIEW');
@@ -565,6 +613,7 @@ function getAccountsData() {
 
 /* ANNOUNCEMENTS AND NOTIFICATIONS */
 function publishAnnouncement(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(), title=btosText_(payload.title,160), message=btosText_(payload.message,4000);
   if(!title||!message) throw new Error('Announcement title and message are required.');
   var id=btosId_('ANN');
@@ -572,6 +621,8 @@ function publishAnnouncement(payload) {
   btosRows_('EMPLOYEES').filter(function(e){return String(e.STATUS).toUpperCase()==='ACTIVE';}).forEach(function(e){btosAppend_('NOTIFICATIONS',{NOTIFICATION_ID:btosId_('NOT'),EMPLOYEE_ID:e.EMPLOYEE_ID,TITLE:title,MESSAGE:message,IS_READ:false,CREATED_AT:new Date()});});
   btosAudit_(actor,'PUBLISH','ANNOUNCEMENTS',id,'Company announcement published.');
   return {success:true,announcementId:id};
+
+  });
 }
 function getAnnouncements() {
   btosRequire_('ANNOUNCEMENTS','VIEW');
@@ -582,10 +633,13 @@ function getMyNotifications() {
   return btosRows_('NOTIFICATIONS').filter(function(n){return String(n.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID);}).reverse().slice(0,100).map(btosSafeRecord_);
 }
 function markNotificationRead(notificationId) {
+  return btosWithLock_(function() {
   var employee=btosRequire_('ANNOUNCEMENTS','VIEW'), row=btosFindById_('NOTIFICATIONS','NOTIFICATION_ID',notificationId);
   if(!row||String(row.EMPLOYEE_ID)!==String(employee.EMPLOYEE_ID)) throw new Error('Notification not found.');
   row.IS_READ=true; btosUpdateRecord_('NOTIFICATIONS','NOTIFICATION_ID',notificationId,row);
   return {success:true};
+
+  });
 }
 
 /* DASHBOARD AND ANALYTICS */
@@ -677,6 +731,7 @@ function getMyDailyReports() {
   return rows.slice(-100).reverse().map(btosSafeRecord_);
 }
 function setDepartmentStatus(departmentId,status) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(),id=btosText_(departmentId,80),next=btosEnum_(status,['ACTIVE','INACTIVE'],'department status');
   var department=btosFindById_('DEPARTMENTS','DEPARTMENT_ID',id);
   if(!department) throw new Error('Department not found.');
@@ -684,8 +739,11 @@ function setDepartmentStatus(departmentId,status) {
   department.STATUS=next;btosUpdateRecord_('DEPARTMENTS','DEPARTMENT_ID',id,department);
   btosAudit_(actor,'STATUS_CHANGE','DEPARTMENTS',id,'Department status changed to '+next);
   return {success:true,status:next};
+
+  });
 }
 function setRoleStatus(roleId,status) {
+  return btosWithLock_(function() {
   var actor=btosRequireAdmin_(),id=btosText_(roleId,80),next=btosEnum_(status,['ACTIVE','INACTIVE'],'role status');
   var role=btosFindById_('ROLES','ROLE_ID',id);
   if(!role) throw new Error('Role not found.');
@@ -694,4 +752,6 @@ function setRoleStatus(roleId,status) {
   role.STATUS=next;btosUpdateRecord_('ROLES','ROLE_ID',id,role);
   btosAudit_(actor,'STATUS_CHANGE','ROLES',id,'Role status changed to '+next);
   return {success:true,status:next};
+
+  });
 }
