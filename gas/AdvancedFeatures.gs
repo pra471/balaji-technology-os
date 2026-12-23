@@ -106,10 +106,15 @@ function uploadRoomAttachment(payload) {
   if(!/^(application\/pdf|image\/(png|jpeg|webp)|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.[a-z.]+|zip))$/i.test(mime)) throw new Error('Unsupported attachment type.');
   var blob=Utilities.newBlob(Utilities.base64Decode(base64),mime,btosText_(payload.fileName,150)||'room-attachment');
   var file=DriveApp.getFolderById(folderId).createFile(blob);
-  btosShareRoomFile_(file,roomId);
   var id=btosId_('MSG');
-  btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
-  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded.');
+  try {
+    btosShareRoomFile_(file,roomId);
+    btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:id,ROOM_ID:roomId,EMPLOYEE_ID:employee.EMPLOYEE_ID,MESSAGE:'Shared a file: '+file.getName(),ATTACHMENT_ID:file.getId(),CREATED_AT:new Date()});
+  } catch(error) {
+    try { file.setTrashed(true); } catch(cleanupError) { Logger.log('Unpublished room attachment cleanup failed: '+cleanupError.message); }
+    throw error;
+  }
+  btosAudit_(employee.EMAIL,'UPLOAD','ROOMS',id,'Room attachment uploaded and shared with authorised room members.');
   return {success:true,messageId:id,fileName:file.getName()};
 }
 function getRoomMessagesDetailed(roomId) {
@@ -122,9 +127,14 @@ function getRoomMessagesDetailed(roomId) {
     if(m.ATTACHMENT_ID) {
       try {
         var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));
-        if(!employee.IS_ADMIN) { try { file.addViewer(employee.EMAIL); } catch(shareError) { Logger.log('Room attachment access could not be added: '+shareError.message); } }
+        if(!employee.IS_ADMIN) file.addViewer(employee.EMAIL);
         row.ATTACHMENT_URL=file.getUrl();
-      } catch(error) { row.ATTACHMENT_URL=''; }
+        row.ATTACHMENT_UNAVAILABLE=false;
+      } catch(error) {
+        row.ATTACHMENT_URL='';
+        row.ATTACHMENT_UNAVAILABLE=true;
+        Logger.log('Room attachment could not be made available to an authorised member: '+error.message);
+      }
     }
     return row;
   });
@@ -183,9 +193,13 @@ function btosShareRoomFile_(file,roomId) {
     var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',m.EMPLOYEE_ID);
     return employee && String(employee.STATUS).toUpperCase()==='ACTIVE' && btosHasPermission_(employee,'ROOMS','VIEW') ? employee.EMAIL : '';
   }).filter(Boolean);
+  var failures=0;
   memberEmails.forEach(function(email){
-    try { file.addViewer(email); } catch(error) { Logger.log('Could not share room attachment with '+email+': '+error.message); }
+    try { file.addViewer(email); }
+    catch(error) { failures++; Logger.log('Could not share room attachment with an authorised room member: '+error.message); }
   });
+  if(failures) throw new Error('The attachment could not be shared with '+failures+' authorised room member(s). Check the Drive folder sharing policy and retry.');
+  return {success:true,sharedWith:memberEmails.length};
 }
 
 /** Revokes direct Drive access when an employee loses a room-view entitlement or scope. */

@@ -66,7 +66,9 @@ function buildFixture() {
   context.LockService={getScriptLock:()=>({waitLock:()=>{},releaseLock:()=>{}})};
   context.Utilities={
     getUuid:()=> String(++uid).padStart(8,'0')+'-0000-4000-8000-'+String(uid).padStart(12,'0'),
-    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10)
+    formatDate:(date,tz,format)=>new Date(date).toISOString().slice(0,10),
+    base64Decode:value=>Buffer.from(value,'base64'),
+    newBlob:(bytes,mimeType,name)=>({bytes,mimeType,name})
   };
   context.Logger={log:()=>{}};
   const removedDriveShares=[];
@@ -79,7 +81,7 @@ function buildFixture() {
   for(const file of ['Domain.gs','Database.gs','Security.gs','Audit.gs','Modules.gs','AdvancedFeatures.gs','WorkflowExtras.gs','CrmExtras.gs','DeliveryExtras.gs','Code.js']) {
     vm.runInContext(fs.readFileSync(path.join(gas,file),'utf8'),context,{filename:file});
   }
-  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;context.BTOS_REQUEST_CONTEXT_={email:email,authType:'EMAIL_OTP'};},clearRequestContext(){context.BTOS_REQUEST_CONTEXT_=null;},clearScriptProperty(key){properties.delete(key);},getScriptProperty(key){return properties.get(key)||null;}};
+  return {context,db,removedDriveShares,addedDriveShares,setActiveEmail(email){activeEmail=email;context.BTOS_REQUEST_CONTEXT_={email:email,authType:'EMAIL_OTP'};},clearRequestContext(){context.BTOS_REQUEST_CONTEXT_=null;},clearScriptProperty(key){properties.delete(key);},setScriptProperty(key,value){properties.set(key,value);},getScriptProperty(key){return properties.get(key)||null;}};
 }
 
 function setup(f) {
@@ -632,4 +634,59 @@ test('dashboard attendance status changes from checked-in to checked-out',()=>{
   assert.equal(f.context.getDashboardData().attendance,true);
   f.context.checkOut();
   assert.equal(f.context.getDashboardData().attendance,false);
+});
+
+
+test('room attachment sharing failures are surfaced instead of reported as successful',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const room=f.context.saveRoom({name:'Restricted Room',accessType:'COMPANY'});
+  const failingFile={addViewer:()=>{throw new Error('Sharing is restricted by Workspace policy.');}};
+  assert.throws(()=>f.context.btosShareRoomFile_(failingFile,room.roomId),/could not be shared with 1 authorised room member/i);
+});
+
+test('room messages do not expose Drive links when authorised-member sharing fails',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const room=f.context.saveRoom({name:'Company Room',accessType:'COMPANY'});
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-ATTACH',ROOM_ID:room.roomId,EMPLOYEE_ID:'ADMIN',MESSAGE:'Shared file',ATTACHMENT_ID:'FILE-ATTACH',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({addViewer:()=>{throw new Error('Sharing blocked.');},getUrl:()=> 'https://drive.google.com/file/d/FILE-ATTACH'});
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.getRoomMessagesDetailed(room.roomId);
+  assert.equal(rows[0].ATTACHMENT_URL,'');
+  assert.equal(rows[0].ATTACHMENT_UNAVAILABLE,true);
+});
+
+
+test('call recording upload is rolled back when Drive cannot grant uploader access',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const salesRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Sales Executive').ROLE_ID;
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales,salesRole);
+  f.setActiveEmail('asha@example.com');
+  const lead=f.context.saveLead({companyName:'Example Co',contactName:'Asha'});
+  const call=f.context.logCall({leadId:lead.leadId,duration:30,outcome:'CONNECTED'});
+  f.setScriptProperty('BTOS_RECORDINGS_FOLDER_ID','mock-folder');
+  let trashed=false;
+  f.context.DriveApp.getFolderById=()=>({createFile:()=>({
+    addViewer:()=>{throw new Error('Sharing blocked.');},
+    setTrashed:value=>{trashed=value;},
+    getId:()=> 'FILE-REC-1',
+    getName:()=> 'call.mp3'
+  })});
+  assert.throws(()=>f.context.uploadCallRecording({callId:call.callId,base64:'aGVsbG8=',mimeType:'audio/mpeg',fileName:'call.mp3'}),/could not be shared with its authorised uploader/i);
+  assert.equal(trashed,true);
+  assert.equal(f.context.btosRows_('RECORDINGS').length,0);
+});
+
+
+test('recording list marks Drive links unavailable when sharing is blocked',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const salesRole=f.context.btosRows_('ROLES').find(r=>r.ROLE_NAME==='Sales Executive').ROLE_ID;
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.sales,salesRole);
+  f.context.btosAppend_('RECORDINGS',{RECORDING_ID:'REC-ACCESS',CALL_ID:'CALL-ACCESS',LEAD_ID:'LEAD-ACCESS',EMPLOYEE_ID:employee.employeeId,DRIVE_FILE_ID:'FILE-ACCESS',FILE_NAME:'call.mp3',UPLOADED_AT:new Date(),REVIEW_STATUS:'PENDING'});
+  f.context.DriveApp.getFileById=()=>({addViewer:()=>{throw new Error('Sharing blocked.');},getUrl:()=> 'https://drive.google.com/file/d/FILE-ACCESS'});
+  f.setActiveEmail('asha@example.com');
+  const rows=f.context.listRecordings();
+  assert.equal(rows[0].FILE_URL,'');
+  assert.equal(rows[0].FILE_UNAVAILABLE,true);
 });
