@@ -207,14 +207,16 @@ function btosShareRoomFile_(file,roomId) {
 }
 
 /** Revokes direct Drive access when an employee loses a room-view entitlement or scope. */
-function btosRevokeRoomFileAccessForEmail_(email) {
+function btosRevokeRoomFileAccessForEmail_(email,roomId) {
   var address=String(email||'').trim().toLowerCase();
   if(!address) return;
-  var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID;}).map(function(m){return String(m.ATTACHMENT_ID);});
+  var ids=btosRows_('ROOM_MESSAGES').filter(function(m){return !!m.ATTACHMENT_ID&&(!roomId||String(m.ROOM_ID)===String(roomId));}).map(function(m){return String(m.ATTACHMENT_ID);});
+  var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
     try { DriveApp.getFileById(id).removeViewer(address); }
-    catch(error) { Logger.log('Room file access revocation skipped for '+address+': '+error.message); }
+    catch(error) { failures.push(id);Logger.log('Room file access revocation failed for '+address+': '+error.message); }
   });
+  if(failures.length) throw new Error('BTOS could not verify removal of room-file access for '+failures.length+' file(s). The membership or permission change was not saved. Resolve Drive sharing manually and retry.');
 }
 
 function btosRevokeRoomFileAccessForRole_(roleId) {
@@ -228,10 +230,12 @@ function btosRevokeCallRecordingAccessForEmail_(email) {
   var address=String(email||'').trim().toLowerCase();
   if(!address) return;
   var ids=btosRows_('RECORDINGS').filter(function(r){return !!r.DRIVE_FILE_ID;}).map(function(r){return String(r.DRIVE_FILE_ID);});
+  var failures=[];
   ids.filter(function(id,index){return ids.indexOf(id)===index;}).forEach(function(id){
     try { DriveApp.getFileById(id).removeViewer(address); }
-    catch(error) { Logger.log('Recording access revocation skipped for '+address+': '+error.message); }
+    catch(error) { failures.push(id);Logger.log('Recording access revocation failed for '+address+': '+error.message); }
   });
+  if(failures.length) throw new Error('BTOS could not verify removal of recording access for '+failures.length+' file(s). The permission change was not saved. Resolve Drive sharing manually and retry.');
 }
 
 function btosRevokeCallRecordingAccessForRole_(roleId) {
@@ -295,12 +299,10 @@ function removeRoomMember(roomId,employeeId) {
   if(String(room.ACCESS_TYPE).toUpperCase()!=='PRIVATE') throw new Error('Company and department room access is determined by scope, not individual membership removal.');
   var membership=btosRows_('ROOM_MEMBERS').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&String(m.EMPLOYEE_ID)===String(employeeId)&&String(m.STATUS).toUpperCase()==='ACTIVE';})[0];
   if(!membership) throw new Error('Active room membership not found.');
+  var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);
+  if(employee) btosRevokeRoomFileAccessForEmail_(employee.EMAIL,roomId);
   membership.STATUS='INACTIVE';
   btosUpdateRecord_('ROOM_MEMBERS','MEMBERSHIP_ID',membership.MEMBERSHIP_ID,membership);
-  btosRows_('ROOM_MESSAGES').filter(function(m){return String(m.ROOM_ID)===String(roomId)&&m.ATTACHMENT_ID;}).forEach(function(m){
-    try { var file=DriveApp.getFileById(String(m.ATTACHMENT_ID));var employee=btosFindById_('EMPLOYEES','EMPLOYEE_ID',employeeId);if(employee)file.removeViewer(employee.EMAIL); }
-    catch(error){Logger.log('Private room file access revocation skipped: '+error.message);}
-  });
   btosAudit_(actor,'REMOVE_MEMBER','ROOMS',roomId,'Member removed from private room: '+employeeId);
   return {success:true};
 }
