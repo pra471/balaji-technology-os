@@ -1,5 +1,6 @@
 
 function updateProject(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('PROJECTS','EDIT'),id=btosText_(payload.projectId,80),project=btosFindById_('PROJECTS','PROJECT_ID',id);
   if(!project) throw new Error('Project not found.');
   if(!actor.IS_ADMIN&&String(project.PROJECT_MANAGER)!==String(actor.EMPLOYEE_ID)) throw new Error('You cannot edit this project.');
@@ -19,8 +20,11 @@ function updateProject(payload) {
   btosUpdateRecord_('PROJECTS','PROJECT_ID',id,project);
   btosAudit_(actor.EMAIL,'UPDATE','PROJECTS',id,'Project updated: '+name);
   return {success:true,projectId:id};
+
+  });
 }
 function updateTask(payload) {
+  return btosWithLock_(function() {
   var actor=btosRequire_('TASKS','EDIT'),id=btosText_(payload.taskId,80),task=btosFindById_('TASKS','TASK_ID',id);
   if(!task) throw new Error('Task not found.');
   if(!btosCanAccessTask_(actor,task)) throw new Error('Task access denied.');
@@ -53,4 +57,6 @@ function updateTask(payload) {
   btosUpdateRecord_('TASKS','TASK_ID',id,task);
   btosAudit_(actor.EMAIL,'UPDATE','TASKS',id,'Task updated: '+title);
   return {success:true,taskId:id};
+
+  });
 }
