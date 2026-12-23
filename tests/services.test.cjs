@@ -700,3 +700,23 @@ test('expense approval is a one-way pending-only transition',()=>{
   assert.throws(()=>f.context.approveExpense(expense.expenseId,'REJECTED'),/only pending expenses/i);
   assert.equal(f.context.btosFindById_('EXPENSES','EXPENSE_ID',expense.expenseId).APPROVAL_STATUS,'APPROVED');
 });
+
+test('employee deactivation is blocked when Drive access revocation fails',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-1',ROOM_ID:'ROOM-1',EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-1',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({removeViewer:()=>{throw new Error('Workspace policy blocks removal');}});
+  assert.throws(()=>f.context.setEmployeeStatus(employee.employeeId,'INACTIVE'),/could not verify removal of Drive access/i);
+  assert.equal(f.context.btosFindById_('EMPLOYEES','EMPLOYEE_ID',employee.employeeId).STATUS,'ACTIVE');
+});
+
+test('private room membership is retained when direct file access revocation fails',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const room=f.context.saveRoom({name:'Private',accessType:'PRIVATE'});
+  f.context.addRoomMember(room.roomId,employee.employeeId);
+  f.context.btosAppend_('ROOM_MESSAGES',{MESSAGE_ID:'MSG-2',ROOM_ID:room.roomId,EMPLOYEE_ID:'ADMIN',MESSAGE:'File',ATTACHMENT_ID:'FILE-2',CREATED_AT:new Date()});
+  f.context.DriveApp.getFileById=()=>({removeViewer:()=>{throw new Error('Workspace policy blocks removal');}});
+  assert.throws(()=>f.context.removeRoomMember(room.roomId,employee.employeeId),/could not verify removal of room-file access/i);
+  assert.equal(f.context.btosRows_('ROOM_MEMBERS').some(r=>r.ROOM_ID===room.roomId&&r.EMPLOYEE_ID===employee.employeeId&&r.STATUS==='ACTIVE'),true);
+});
