@@ -637,6 +637,7 @@ test('dashboard attendance status changes from checked-in to checked-out',()=>{
 
 test('room attachment sharing failures are surfaced instead of reported as successful',()=>{
   const f=buildFixture(); const ids=setup(f);
+  addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
   const room=f.context.saveRoom({name:'Restricted Room',accessType:'COMPANY'});
   const failingFile={addViewer:()=>{throw new Error('Sharing is restricted by Workspace policy.');}};
   assert.throws(()=>f.context.btosShareRoomFile_(failingFile,room.roomId),/could not be shared with 1 authorised room member/i);
