@@ -497,7 +497,7 @@ function checkIn() {
 function checkOut() {
   var employee=btosRequire_('ATTENDANCE','CREATE'), today=Utilities.formatDate(new Date(),BTOS.TIME_ZONE,'yyyy-MM-dd');
   return btosWithLock_(function(){
-    var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&String(r.DATE)===today&&!r.CHECK_OUT;}).pop();
+    var rows=btosRows_('ATTENDANCE'), record=rows.filter(function(r){return String(r.EMPLOYEE_ID)===String(employee.EMPLOYEE_ID)&&btosAttendanceDate_(r.DATE)===today&&!r.CHECK_OUT;}).pop();
     if(!record) throw new Error('No open attendance session was found.');
     record.CHECK_OUT=new Date();
     var start=new Date(record.CHECK_IN), hours=Math.max(0,(record.CHECK_OUT-start)/3600000);

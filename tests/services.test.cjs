@@ -103,6 +103,28 @@ function addEmployee(f,ids,name,email,departmentId,roleId=ids.employeeRole) {
   return f.context.saveEmployee({fullName:name,email,departmentId,roleId,status:'ACTIVE',designation:'Team member'});
 }
 
+test('check-out finds an open attendance row whose Sheets date is normalized to an ISO timestamp',()=>{
+  const f=buildFixture(); const ids=setup(f);
+  const employee=addEmployee(f,ids,'Asha Rao','asha@example.com',ids.development);
+  const today=f.context.Utilities.formatDate(new Date(),'Asia/Kolkata','yyyy-MM-dd');
+  const attendanceId='ATT-ISO-DATE';
+  f.context.btosAppend_('ATTENDANCE',{
+    ATTENDANCE_ID:attendanceId,
+    EMPLOYEE_ID:employee.employeeId,
+    CHECK_IN:new Date(Date.now()-60*60*1000),
+    CHECK_OUT:'',
+    WORK_DURATION:'',
+    STATUS:'PRESENT',
+    DATE:today+'T00:00:00'
+  });
+  f.setActiveEmail('asha@example.com');
+  const result=f.context.checkOut();
+  assert.equal(result.success,true);
+  const updated=f.context.btosFindById_('ATTENDANCE','ATTENDANCE_ID',attendanceId);
+  assert.ok(updated.CHECK_OUT);
+  assert.ok(Number(updated.WORK_DURATION)>=0);
+});
+
 test('initialization preserves the original 26-sheet schema and seeds roles',()=>{
   const f=buildFixture(); const ids=setup(f);
   assert.equal(f.db.getSheets().length,26);
